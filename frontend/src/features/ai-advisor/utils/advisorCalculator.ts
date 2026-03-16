@@ -588,6 +588,7 @@ export function buildRecommendation(
   pins: PinState,
   iterations: number,
   ownedCopies: Map<number, number> = new Map(),
+  minLevel: number = 1,
 ): FullTeamRecommendation {
   const avgStats = calculateAverageHeroStats(heroesData);
   const allHeroes = Object.values(heroesData.heroes);
@@ -675,7 +676,7 @@ export function buildRecommendation(
 
   // All heroes need rolling — owned heroes need copies for upgrades (2★/3★)
   const allLevels: OptimalLevelInfo[] = [];
-  for (let lvl = 1; lvl <= 10; lvl++) {
+  for (let lvl = Math.max(minLevel, 1); lvl <= 10; lvl++) {
     const levelKey = String(lvl) as keyof typeof shopOdds;
     const odds = shopOdds[levelKey];
     if (!odds) continue;
@@ -707,7 +708,7 @@ export function buildRecommendation(
 
   const optimalLevel = allLevels.length > 0
     ? allLevels.reduce((best, cur) => cur.teamRollScore > best.teamRollScore ? cur : best)
-    : { level: 1, teamRollScore: 0, tierBreakdown: [] };
+    : { level: Math.max(minLevel, 1), teamRollScore: 0, tierBreakdown: [] };
 
   let totalSynergyScore = 0;
   for (const [kw, count] of synCounts) {

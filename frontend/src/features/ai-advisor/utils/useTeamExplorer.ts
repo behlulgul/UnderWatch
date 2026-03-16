@@ -178,7 +178,7 @@ export function useTeamExplorer(
     };
 
     if (hd) {
-      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies);
+      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, playerLevelRef.current);
       setResult(rec);
     }
     setIterations(0);
@@ -215,7 +215,7 @@ export function useTeamExplorer(
 
       if (state.iterations % 500 < BATCH_SIZE && hd) {
         const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current
+          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current
         );
         setResult(rec);
         setIterations(state.iterations);

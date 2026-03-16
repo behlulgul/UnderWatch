@@ -226,6 +226,39 @@
 .ai-advisor-page__hero-pick-tier { font-weight: 700; width: 22px; }
 .ai-advisor-page__hero-pick-name { flex: 1; text-transform: capitalize; }
 
+/* ========== Current Shop ========== */
+
+.ai-advisor-page__shop-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 0.5rem; }
+
+.ai-advisor-page__shop-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px; border-radius: 10px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.03));
+  border: 2px solid transparent;
+  opacity: 0.5; transition: all 0.2s;
+  min-width: 72px;
+}
+.ai-advisor-page__shop-card:hover { opacity: 0.8; }
+
+.ai-advisor-page__shop-card--wanted {
+  opacity: 1;
+  border-color: #4ec04e;
+  background: rgba(78, 192, 78, 0.08);
+  box-shadow: 0 0 12px rgba(78, 192, 78, 0.3);
+}
+
+.ai-advisor-page__shop-card-name { font-size: 0.7rem; font-weight: 600; color: var(--text-primary, #e0e0e0); text-align: center; text-transform: capitalize; }
+.ai-advisor-page__shop-card-cost { font-size: 0.65rem; color: #f7c948; font-weight: 700; }
+.ai-advisor-page__shop-card-buy {
+  font-size: 0.75rem; font-weight: 800; color: #4ec04e;
+  background: rgba(78, 192, 78, 0.15); padding: 2px 8px; border-radius: 4px;
+  animation: pulse-buy 1.5s ease-in-out infinite;
+}
+@keyframes pulse-buy {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.05); }
+}
+
 /* ========== Team Grid ========== */
 
 .ai-advisor-page__team-grid {

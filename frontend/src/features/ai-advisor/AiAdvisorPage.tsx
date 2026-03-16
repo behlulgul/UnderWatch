@@ -179,6 +179,30 @@ export const AiAdvisorPage = () => {
 
               {/* CENTER: Full Team + Stats Bars */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
+
+                {/* Current Shop */}
+                {privatePlayer?.shop_units && privatePlayer.shop_units.length > 0 && (
+                  <>
+                    <h2 className="ai-advisor-page__section-title">🛒 Current Shop</h2>
+                    <div className="ai-advisor-page__shop-row">
+                      {privatePlayer.shop_units.map((su, idx) => {
+                        const inTeam = recommendation?.members.some(m => m.unitId === su.unit_id);
+                        const heroName = heroesData?.heroes
+                          ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
+                          : `#${su.unit_id}`;
+                        return (
+                          <div key={idx} className={`ai-advisor-page__shop-card ${inTeam ? 'ai-advisor-page__shop-card--wanted' : ''}`}>
+                            <HeroPortrait unitId={su.unit_id} rank={0} heroesData={heroesData} />
+                            <span className="ai-advisor-page__shop-card-name">{heroName}</span>
+                            {su.gold_cost != null && <span className="ai-advisor-page__shop-card-cost">{su.gold_cost}g</span>}
+                            {inTeam && <span className="ai-advisor-page__shop-card-buy">🎯 BUY</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
                 <h2 className="ai-advisor-page__section-title">Recommended Team (10)</h2>
                 <div className="ai-advisor-page__team-grid">
                   {[...recommendation.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m, i) => {
