@@ -65,7 +65,8 @@ if __name__ == '__main__':
             port=GSI_PORT,
             debug=DEBUG,
             use_reloader=False,
-            log_output=True
+            log_output=True,
+            allow_unsafe_werkzeug=True
         )
     except (KeyboardInterrupt, SystemExit):  # Handle both
         print("\n[SHUTDOWN] Shutdown signal received")

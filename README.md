@@ -56,7 +56,8 @@ cp .env.example .env
 ### 2. Install Python Dependencies
 
 ```bash
-pip install -r requirements.txt
+uv venv
+uv pip install -r requirements.txt
 ```
 
 ### 3. Install Frontend Dependencies
@@ -74,12 +75,11 @@ Run both servers in separate terminals:
 
 **Terminal 1 - Flask Backend:**
 ```bash
-python -m backend.app
+uv run python -m backend.app
 ```
 Or from the project root:
 ```bash
-cd backend
-python app.py
+uv run backend/app.py
 ```
 This starts the Flask server on `http://localhost:3000`
 
