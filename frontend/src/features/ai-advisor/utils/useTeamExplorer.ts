@@ -80,6 +80,7 @@ export function useTeamExplorer(
   const playerLevelRef = useRef(1);
   const lockedIndices = useRef(new Set<number>());
   const candidateIds = useRef<number[]>([]);
+  const rollBudgetRef = useRef(30);
 
   const resetSeed = useCallback(() => {
     const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr, teamSize: ts } = inputsRef.current;
@@ -88,9 +89,27 @@ export function useTeamExplorer(
     const myPlayer = pl.find(p => p.player_slot === pp.player_slot);
     if (!myPlayer) return;
     playerLevelRef.current = myPlayer.level ?? 1;
-    // For NOW teams (teamSize < 10), fix level to current player level
     const isNowMode = ts < ENDGAME_TEAM_SIZE;
     const effectiveMinLevel = isNowMode ? playerLevelRef.current : playerLevelRef.current;
+
+    // --- ROLL BUDGET ---
+    if (isNowMode) {
+      // NOW: only simulate ~5 upcoming shops
+      rollBudgetRef.current = 5;
+    } else {
+      // END: estimate remaining rounds from total HP across all players
+      // 8 players × 100 HP = 800 max. Damage per round increases with game progress.
+      const currentRound = myPlayer.wins + myPlayer.losses + 1;
+      const alivePlayers = pl.filter(p => (p.health ?? 0) > 0).length;
+      const totalHP = pl.reduce((sum, p) => sum + Math.max(0, p.health ?? 0), 0);
+      // Average damage per loss ≈ 2 + round * 0.5 (accelerates over the game)
+      const avgDmgPerLoss = 2 + currentRound * 0.5;
+      // Each round ~half the alive players lose, each takes avgDmg
+      const dmgPerRound = Math.max(1, (alivePlayers / 2) * avgDmgPerLoss);
+      const estimatedRoundsLeft = Math.max(5, Math.ceil(totalHP / dmgPerRound));
+      // Each round = 1 free shop + assume ~0.3 rerolls per round on average
+      rollBudgetRef.current = Math.min(40, Math.round(estimatedRoundsLeft * 1.3));
+    }
 
     const lookup = new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>();
     for (const [key, h] of Object.entries(hd.heroes)) {
@@ -128,7 +147,6 @@ export function useTeamExplorer(
     for (const uid of owned) {
       if (teamIds.length >= ts) break;
       teamIds.push(uid);
-      // NOT locked: the explorer can swap them out
     }
 
     // Add pinned heroes (locked = user explicitly wants them)
@@ -155,9 +173,8 @@ export function useTeamExplorer(
         if (teamSet.has(uid)) continue;
         const pool = pc.get(uid);
         if (!pool || pool.remaining <= 0) continue;
-        // Evaluate: what's the team score if we add this hero?
         const candidateTeam = [...teamIds, uid];
-        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel) : 0;
+        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current) : 0;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
@@ -174,7 +191,7 @@ export function useTeamExplorer(
     candidateIds.current = cands;
 
     // Score with the new power-based scoring
-    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel) : 0;
+    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current) : 0;
     stateRef.current = {
       bestTeam: [...teamIds], bestScore: score,
       currentTeam: [...teamIds], currentScore: score,
@@ -198,13 +215,11 @@ export function useTeamExplorer(
       if (cancelled) return;
       const state = stateRef.current;
       if (!state) { rafId = requestAnimationFrame(explore); return; }
-      const { poolCounts: pc, pins: pn, heroesData: hd, priorities: pr, teamSize: ts } = inputsRef.current;
+      const { poolCounts: pc, pins: pn, heroesData: hd, priorities: pr } = inputsRef.current;
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const isNow = ts < ENDGAME_TEAM_SIZE;
-        const lvl = isNow ? playerLevelRef.current : playerLevelRef.current;
-        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, lvl) : 0;
+        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current, rollBudgetRef.current) : 0;
         const delta = newScore - state.currentScore;
 
         if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {
@@ -221,7 +236,7 @@ export function useTeamExplorer(
 
       if (state.iterations % 500 < BATCH_SIZE && hd) {
         const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, ts < ENDGAME_TEAM_SIZE ? playerLevelRef.current : playerLevelRef.current
+          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current
         );
         setResult(rec);
         setIterations(state.iterations);

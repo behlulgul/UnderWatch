@@ -387,6 +387,7 @@ export function scoreTeamWithPower(
   priorities: StatPriorities,
   ownedCopies: Map<number, number> = new Map(),
   minLevel: number = 1,
+  rollBudget: number = 30,
 ): number {
   const avgStats = calculateAverageHeroStats(heroesData);
   const heroes = Object.values(heroesData.heroes);
@@ -457,7 +458,7 @@ export function scoreTeamWithPower(
       for (const h of heroes) {
         if (h.draftTier === hero.draftTier) totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
       }
-      starMult = calculateExpectedStars(remaining, totalInTier, tierOdds, copies);
+      starMult = calculateExpectedStars(remaining, totalInTier, tierOdds, copies, rollBudget);
     } else if (copies > 0) {
       starMult = copies >= 9 ? 4.0 : copies >= 3 ? 2.0 : 1.0;
     }
