@@ -1,7 +1,7 @@
 import { useMemo, useState, useCallback } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { EmptyState } from '@/components/shared';
-import { HeroPortrait } from '@/components/ui';
+import { HeroPortrait, SynergyDisplay } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { calculatePoolCounts } from '@/utils/poolCalculator';
@@ -181,7 +181,7 @@ export const AiAdvisorPage = () => {
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
                 <h2 className="ai-advisor-page__section-title">Recommended Team (10)</h2>
                 <div className="ai-advisor-page__team-grid">
-                  {[...recommendation.members].sort((a, b) => a.tier - b.tier).map((m, i) => {
+                  {[...recommendation.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m, i) => {
                     // Expected final star: based on starMultiplier thresholds
                     const expectedStar = m.starMultiplier >= 3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
                     // Progress tracking: copies owned vs target for expected star
@@ -194,7 +194,7 @@ export const AiAdvisorPage = () => {
                     <div key={m.unitId}
                       className={`ai-advisor-page__team-card ${starClass} ${m.isPinned ? 'ai-advisor-page__team-card--pinned' : ''} ${isDone ? 'ai-advisor-page__team-card--done' : ''}`}>
                       <span className="ai-advisor-page__team-index">{i + 1}</span>
-                      <HeroPortrait unitId={m.unitId} rank={1} heroesData={heroesData} />
+                      <HeroPortrait unitId={m.unitId} rank={expectedStar} heroesData={heroesData} />
                       <div className="ai-advisor-page__team-card-info">
                         <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
                         <div className="ai-advisor-page__team-card-tags">
@@ -271,6 +271,7 @@ export const AiAdvisorPage = () => {
                     return (
                       <div key={syn.keyword}
                         className={`ai-advisor-page__syn-chip ${chipColor}`}>
+                        <span className="ai-advisor-page__syn-chip-icon"><SynergyDisplay keyword={syn.keyword} showPips={false} /></span>
                         <span className="ai-advisor-page__syn-chip-name">{syn.name}</span>
                         <span className="ai-advisor-page__syn-chip-count">{syn.count} of {displayThresholds}</span>
                         {syn.isActive && <span className="ai-advisor-page__syn-chip-level">Lv{syn.level}</span>}
