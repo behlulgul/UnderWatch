@@ -199,7 +199,7 @@ export const AiAdvisorPage = () => {
                   // Only count real heroes (exclude underlords/items = units without keywords in heroesData)
                   const realUnits = me?.units?.filter(u => {
                     const hd = heroesData?.heroes ? Object.values(heroesData.heroes).find(h => h.id === u.unit_id) : null;
-                    return hd && hd.keywords?.length;
+                    return hd && hd.keywords?.length && hd.id < 1000;
                   }) ?? [];
                   const isBenchFull = realUnits.length >= totalCapacity;
 
@@ -211,7 +211,7 @@ export const AiAdvisorPage = () => {
                     // Get all real heroes (exclude underlords)
                     const allHeroes = me.units.filter(u => {
                       const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
-                      return hd && hd.keywords?.length && hd.draftTier >= 1 && hd.draftTier <= 5;
+                      return hd && hd.keywords?.length && hd.draftTier >= 1 && hd.draftTier <= 5 && hd.id < 1000;
                     });
                     // Priority: not in any rec > only in END > only in NOW > in both
                     const scored = allHeroes.map(u => {
@@ -270,7 +270,7 @@ export const AiAdvisorPage = () => {
                   const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
                   const toSell = me.units.filter(u => {
                     const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
-                    if (!hd || !hd.keywords?.length) return false;
+                    if (!hd || !hd.keywords?.length || hd.id >= 1000) return false;
                     return !nowIds.has(u.unit_id) && !endIds.has(u.unit_id);
                   });
                   if (toSell.length === 0) return null;
