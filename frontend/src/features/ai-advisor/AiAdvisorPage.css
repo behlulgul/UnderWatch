@@ -368,7 +368,7 @@
   color: #5b9bd5;
 }
 
-.ai-advisor-page__syn-chip-icon { width: 90px; height: 90px; display: inline-flex; flex-shrink: 0; }
+.ai-advisor-page__syn-chip-icon { width: 72px; height: 72px; display: inline-flex; flex-shrink: 0; }
 .ai-advisor-page__syn-chip-name { font-weight: 500; }
 .ai-advisor-page__syn-chip-count { font-size: 0.6rem; color: var(--text-tertiary, #666); }
 .ai-advisor-page__syn-chip-level { background: #4ec04e; color: #111; padding: 0 4px; border-radius: 3px; font-size: 0.55rem; font-weight: 700; }

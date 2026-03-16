@@ -256,7 +256,7 @@ export const AiAdvisorPage = () => {
                 {/* Synergies */}
                 <h2 className="ai-advisor-page__section-title" style={{ marginTop: '1rem' }}>Team Synergies</h2>
                 <div className="ai-advisor-page__synergy-grid">
-                  {recommendation.synergies.map(syn => {
+                  {[...recommendation.synergies].sort((a, b) => b.level - a.level || b.count - a.count).map(syn => {
                     // Color based on activation tier: gold=max, green=max-1, blue=max-2, grey=inactive
                     const thresholds = syn.thresholds;
                     const activatedIndex = [...thresholds].reverse().findIndex(t => syn.count >= t);
