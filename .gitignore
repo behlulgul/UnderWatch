@@ -47,3 +47,8 @@ frontend/npm-debug.log*
 frontend/yarn-debug.log*
 frontend/yarn-error.log*
 dev_log_img/shop-reroll.gif
+
+# Cursor Memory Bank
+.cursor/mcp
+.cursor/mcp.json
+.cursor/screenshots
