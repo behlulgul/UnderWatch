@@ -106,6 +106,7 @@ def extract_player_states_from_payload(gsi_payload, timestamp):
     gsi_public_player_states = []
     
     if 'block' not in gsi_payload:
+        print(f"[DEBUG GSI] No 'block' key in payload. Keys: {list(gsi_payload.keys())[:10]}")
         return gsi_private_player_states, gsi_public_player_states
     
     # Process all block objects in the "block" array
@@ -191,9 +192,10 @@ def process_public_player_state(gsi_public_player_state, timestamp):
     
     # No active match - buffering mode
     if match_state.match_id is None:
-        # Validate each object individually - discard invalid data silently
-        if not is_valid_new_player(gsi_public_player_state):
-            return False  # Discard invalid data, don't ban player
+        # Log validation status but don't reject players — we may be joining mid-game
+        is_new_game_player = is_valid_new_player(gsi_public_player_state)
+        if not is_new_game_player:
+            print(f"[BUFFER] Player {account_id} is NOT a fresh game player (health={gsi_public_player_state.get('health')}, lvl={gsi_public_player_state.get('level')}, w={gsi_public_player_state.get('wins')}, l={gsi_public_player_state.get('losses')}) — buffering anyway (mid-game join)")
         
         # Check current unique players before adding
         unique_players_before = set(acc_id for _, _, acc_id in match_state.public_player_buffer)
