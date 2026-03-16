@@ -115,7 +115,10 @@ export function useTeamExplorer(
     for (const [key, h] of Object.entries(hd.heroes)) {
       // Skip underlords, contraptions, and heroes without synergy keywords
       if (!h.keywords || h.keywords.length === 0) continue;
-      if (key.startsWith('build_') || key.startsWith('wraith_')) continue;
+      if (key.startsWith('build_')) continue;
+      // Underlords have id >= 1000 (annexis=1001, jull=1002, enno=1003, hobgen=1004)
+      if (h.id >= 1000) continue;
+      if (h.draftTier < 1 || h.draftTier > 5) continue; // Only real heroes (tier 1-5)
       lookup.set(h.id, {
         unitId: h.id,
         heroName: h.displayName?.replace('#dac_hero_name_', '') || key,
