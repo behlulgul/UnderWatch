@@ -2,8 +2,6 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import type { HeroesData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import {
-  SYNERGY_THRESHOLDS,
-  getSynergyLevel,
   scoreTeamWithPower,
   buildRecommendation,
   type FullTeamRecommendation,
@@ -142,41 +140,18 @@ export function useTeamExplorer(
       }
     }
 
-    // Fill remaining with greedy picks
+    // Fill remaining with greedy picks using scoreTeamWithPower
     const teamSet = new Set(teamIds);
     while (teamIds.length < MAX_TEAM) {
       let bestId = -1;
       let bestSc = -Infinity;
-      for (const [uid, hero] of lookup) {
+      for (const [uid] of lookup) {
         if (teamSet.has(uid)) continue;
         const pool = pc.get(uid);
         if (!pool || pool.remaining <= 0) continue;
-        const avail = pool.total > 0 ? pool.remaining / pool.total : 0;
-        // Simple synergy gain for seeding
-        const synCounts = new Map<number, number>();
-        const seenKw = new Set<number>();
-        for (const tid of teamIds) {
-          if (seenKw.has(tid)) continue;
-          seenKw.add(tid);
-          const th = lookup.get(tid);
-          if (!th) continue;
-          for (const kw of th.keywords) synCounts.set(kw, (synCounts.get(kw) || 0) + 1);
-        }
-        let synergyGain = 0;
-        for (const kw of hero.keywords) {
-          const count = synCounts.get(kw) || 0;
-          const th = SYNERGY_THRESHOLDS[kw];
-          if (th) {
-            const before = getSynergyLevel(count, th);
-            const after = getSynergyLevel(count + 1, th);
-            synergyGain += after - before;
-          }
-        }
-        let pinBonus = 1;
-        for (const kw of hero.keywords) {
-          if (pn.pinnedSynergies.has(kw)) { pinBonus = 2; break; }
-        }
-        const sc = synergyGain * avail * pinBonus;
+        // Evaluate: what's the team score if we add this hero?
+        const candidateTeam = [...teamIds, uid];
+        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies) : 0;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;

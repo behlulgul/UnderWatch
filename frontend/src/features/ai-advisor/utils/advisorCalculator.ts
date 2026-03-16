@@ -277,7 +277,8 @@ export function calculateBestTeamStats(heroesData: HeroesData): TeamStats {
 
 /**
  * Compute the intrinsic power of a hero within a team context.
- * Combines normalized stats with synergy contribution.
+ * Stats: normalized vs global average, weighted by user priorities.
+ * Synergies: MARGINAL GAIN — total synergy score WITH hero minus WITHOUT hero.
  */
 export function calculateHeroPower(
   hero: HeroData,
@@ -297,26 +298,31 @@ export function calculateHeroPower(
   }
   statScore /= statKeys.length; // Average across stats → ~1.0 for average hero
 
-  // 2. Synergy contribution: how many team synergies does this hero boost?
-  let synergyScore = 0;
+  // 2. Synergy contribution: MARGINAL GAIN
+  // Compute total synergy score of team WITH this hero vs WITHOUT this hero.
   const heroKeywords = hero.keywords || [];
-  for (const kw of heroKeywords) {
-    const count = teamSynergyCounts.get(kw) || 0;
-    const thresholds = SYNERGY_THRESHOLDS[kw];
-    if (!thresholds) continue;
-    // Check if hero is pushing toward next threshold
-    for (const th of thresholds) {
-      if (count >= th) {
-        synergyScore += 1; // Already at or past this threshold
-      } else if (count + 1 >= th) {
-        synergyScore += 3; // This hero would activate this threshold!
-      } else {
-        synergyScore += 0.3; // Contributing toward a threshold
-      }
-    }
+
+  // Score WITH hero (teamSynergyCounts already includes this hero)
+  let scoreWith = 0;
+  for (const [kw, count] of teamSynergyCounts) {
+    const th = SYNERGY_THRESHOLDS[kw];
+    if (th) scoreWith += getSynergyScore(count, th);
   }
 
-  return statScore + synergyScore * 0.5;
+  // Score WITHOUT hero: subtract this hero's keywords from counts
+  let scoreWithout = 0;
+  for (const [kw, count] of teamSynergyCounts) {
+    const th = SYNERGY_THRESHOLDS[kw];
+    if (!th) continue;
+    const countWithout = heroKeywords.includes(kw) ? count - 1 : count;
+    scoreWithout += getSynergyScore(countWithout, th);
+  }
+
+  const synergyGain = scoreWith - scoreWithout;
+
+  // Combine: stat score (~1.0 for avg) + synergy marginal gain (variable)
+  // Scale synergy gain to be comparable with stat score
+  return statScore + synergyGain * 0.3;
 }
 
 /**
@@ -380,7 +386,6 @@ export function scoreTeamWithPower(
   poolCounts: Map<number, PoolCount>,
   priorities: StatPriorities,
   ownedCopies: Map<number, number> = new Map(),
-  level: number = 5,
 ): number {
   const avgStats = calculateAverageHeroStats(heroesData);
   const heroes = Object.values(heroesData.heroes);
@@ -398,18 +403,48 @@ export function scoreTeamWithPower(
     }
   }
 
-  // Level odds
-  const levelKey = String(level) as keyof typeof shopOdds;
-  const odds = shopOdds[levelKey];
+  // Resolve hero data
+  const teamHeroes = teamIds
+    .map(uid => ({ uid, hero: heroes.find(h => h.id === uid) }))
+    .filter((t): t is { uid: number; hero: HeroData } => t.hero != null);
+
+  // --- DYNAMIC OPTIMAL LEVEL ---
+  let bestLevel = 5;
+  let bestRollScore = -1;
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    const lk = String(lvl) as keyof typeof shopOdds;
+    const lvlOdds = shopOdds[lk];
+    if (!lvlOdds) continue;
+    let rollScore = 0;
+    for (const { uid, hero } of teamHeroes) {
+      const tierKey = `tier${hero.draftTier}` as keyof typeof lvlOdds;
+      const tierProb = lvlOdds[tierKey] ?? 0;
+      if (tierProb === 0) continue;
+      const pool = poolCounts.get(uid);
+      const remaining = pool?.remaining ?? 0;
+      if (remaining <= 0) continue;
+      let totalInTier = 0;
+      for (const h of heroes) {
+        if (h.draftTier === hero.draftTier) totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
+      }
+      if (totalInTier <= 0) continue;
+      const pOneSlot = tierProb * (remaining / totalInTier);
+      rollScore += 1 - Math.pow(1 - pOneSlot, 5);
+    }
+    if (rollScore > bestRollScore) {
+      bestRollScore = rollScore;
+      bestLevel = lvl;
+    }
+  }
+
+  // Use optimal level's odds
+  const optKey = String(bestLevel) as keyof typeof shopOdds;
+  const odds = shopOdds[optKey];
 
   let totalScore = 0;
-  for (const uid of teamIds) {
-    const hero = heroes.find(h => h.id === uid);
-    if (!hero) continue;
-
+  for (const { uid, hero } of teamHeroes) {
     const power = calculateHeroPower(hero, synCounts, avgStats, priorities);
 
-    // Star probability — includes copies already owned
     let starMult = 1.0;
     const copies = ownedCopies.get(uid) ?? 0;
     if (odds) {
@@ -423,7 +458,6 @@ export function scoreTeamWithPower(
       }
       starMult = calculateExpectedStars(remaining, totalInTier, tierOdds, copies);
     } else if (copies > 0) {
-      // No odds data but still have copies
       starMult = copies >= 9 ? 4.0 : copies >= 3 ? 2.0 : 1.0;
     }
 
