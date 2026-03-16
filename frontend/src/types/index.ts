@@ -7,6 +7,7 @@ export interface Unit {
     y: number;
   };
   rank: number;
+  gold_value?: number;    // Resale value in gold
   keywords?: number[];    // Synergy keyword IDs (e.g., 8 = Human, 20 = Mage)
 }
 

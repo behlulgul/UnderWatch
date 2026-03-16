@@ -13,7 +13,7 @@ import {
 // Simulated Annealing — continuous exploration-exploitation
 // ============================================================
 
-const MAX_TEAM = 10;
+const ENDGAME_TEAM_SIZE = 10;
 const INITIAL_TEMPERATURE = 2.0;
 const COOLING_RATE = 0.9995;
 const MIN_TEMPERATURE = 0.01;
@@ -66,12 +66,13 @@ export function useTeamExplorer(
   poolCounts: Map<number, PoolCount>,
   pins: PinState,
   priorities: StatPriorities,
+  teamSize: number = ENDGAME_TEAM_SIZE,
 ): { recommendation: FullTeamRecommendation | null; iterations: number } {
   const [result, setResult] = useState<FullTeamRecommendation | null>(null);
   const [iterations, setIterations] = useState(0);
   const stateRef = useRef<ExplorerState | null>(null);
-  const inputsRef = useRef({ players, privatePlayer, heroesData, poolCounts, pins, priorities });
-  inputsRef.current = { players, privatePlayer, heroesData, poolCounts, pins, priorities };
+  const inputsRef = useRef({ players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize });
+  inputsRef.current = { players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize };
 
   const heroLookup = useRef(new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>());
   const ownedIds = useRef(new Set<number>());
@@ -81,12 +82,15 @@ export function useTeamExplorer(
   const candidateIds = useRef<number[]>([]);
 
   const resetSeed = useCallback(() => {
-    const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr } = inputsRef.current;
+    const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr, teamSize: ts } = inputsRef.current;
     if (!hd?.heroes || !pp || !pl?.length) return;
 
     const myPlayer = pl.find(p => p.player_slot === pp.player_slot);
     if (!myPlayer) return;
     playerLevelRef.current = myPlayer.level ?? 1;
+    // For NOW teams (teamSize < 10), fix level to current player level
+    const isNowMode = ts < ENDGAME_TEAM_SIZE;
+    const effectiveMinLevel = isNowMode ? playerLevelRef.current : playerLevelRef.current;
 
     const lookup = new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>();
     for (const [key, h] of Object.entries(hd.heroes)) {
@@ -122,14 +126,14 @@ export function useTeamExplorer(
 
     // Add owned heroes first (not locked — advisor can suggest selling them)
     for (const uid of owned) {
-      if (teamIds.length >= MAX_TEAM) break;
+      if (teamIds.length >= ts) break;
       teamIds.push(uid);
       // NOT locked: the explorer can swap them out
     }
 
     // Add pinned heroes (locked = user explicitly wants them)
     for (const uid of pn.pinnedHeroes) {
-      if (teamIds.length >= MAX_TEAM) break;
+      if (teamIds.length >= ts) break;
       if (teamIds.includes(uid)) {
         // Already in team from owned, lock it
         locked.add(teamIds.indexOf(uid));
@@ -144,7 +148,7 @@ export function useTeamExplorer(
 
     // Fill remaining with greedy picks using scoreTeamWithPower
     const teamSet = new Set(teamIds);
-    while (teamIds.length < MAX_TEAM) {
+    while (teamIds.length < ts) {
       let bestId = -1;
       let bestSc = -Infinity;
       for (const [uid] of lookup) {
@@ -153,7 +157,7 @@ export function useTeamExplorer(
         if (!pool || pool.remaining <= 0) continue;
         // Evaluate: what's the team score if we add this hero?
         const candidateTeam = [...teamIds, uid];
-        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, playerLevelRef.current) : 0;
+        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel) : 0;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
@@ -170,7 +174,7 @@ export function useTeamExplorer(
     candidateIds.current = cands;
 
     // Score with the new power-based scoring
-    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, playerLevelRef.current) : 0;
+    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel) : 0;
     stateRef.current = {
       bestTeam: [...teamIds], bestScore: score,
       currentTeam: [...teamIds], currentScore: score,
@@ -178,13 +182,13 @@ export function useTeamExplorer(
     };
 
     if (hd) {
-      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, playerLevelRef.current);
+      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, effectiveMinLevel);
       setResult(rec);
     }
     setIterations(0);
   }, []);
 
-  useEffect(() => { resetSeed(); }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, resetSeed]);
+  useEffect(() => { resetSeed(); }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize, resetSeed]);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,11 +198,13 @@ export function useTeamExplorer(
       if (cancelled) return;
       const state = stateRef.current;
       if (!state) { rafId = requestAnimationFrame(explore); return; }
-      const { poolCounts: pc, pins: pn, heroesData: hd, priorities: pr } = inputsRef.current;
+      const { poolCounts: pc, pins: pn, heroesData: hd, priorities: pr, teamSize: ts } = inputsRef.current;
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current) : 0;
+        const isNow = ts < ENDGAME_TEAM_SIZE;
+        const lvl = isNow ? playerLevelRef.current : playerLevelRef.current;
+        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, lvl) : 0;
         const delta = newScore - state.currentScore;
 
         if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {
@@ -215,7 +221,7 @@ export function useTeamExplorer(
 
       if (state.iterations % 500 < BATCH_SIZE && hd) {
         const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current
+          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, ts < ENDGAME_TEAM_SIZE ? playerLevelRef.current : playerLevelRef.current
         );
         setResult(rec);
         setIterations(state.iterations);
@@ -226,7 +232,7 @@ export function useTeamExplorer(
 
     rafId = requestAnimationFrame(explore);
     return () => { cancelled = true; cancelAnimationFrame(rafId); };
-  }, [players, privatePlayer, heroesData, poolCounts, pins, priorities]);
+  }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize]);
 
   return { recommendation: result, iterations };
 }

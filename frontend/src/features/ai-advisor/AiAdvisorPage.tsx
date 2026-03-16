@@ -34,9 +34,20 @@ export const AiAdvisorPage = () => {
     return calculatePoolCounts(players, heroesData);
   }, [players, heroesData]);
 
-  const { recommendation, iterations } = useTeamExplorer(
-    players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities
+  // Player's current board size
+  const boardUnitLimit = useMemo(() => {
+    if (!players || !privatePlayer) return 3;
+    const me = players.find(p => p.player_slot === privatePlayer.player_slot);
+    return me?.board_unit_limit ?? 3;
+  }, [players, privatePlayer]);
+
+  const { recommendation: nowRec } = useTeamExplorer(
+    players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities, boardUnitLimit
   );
+  const { recommendation: endRec, iterations: endIter } = useTeamExplorer(
+    players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities, 10
+  );
+  const recommendation = endRec; // backward compat for synergies panel
 
   const allSynergies = useMemo(() => getAllSynergies(), []);
 
@@ -91,12 +102,12 @@ export const AiAdvisorPage = () => {
               <span className="ai-advisor-page__title-icon">🧠</span>
               AI Advisor
             </h1>
-            {recommendation && (
+            {endRec && (
               <>
                 <span className="ai-advisor-page__title-score">
-                  Score: <strong>{recommendation.totalSynergyScore}</strong>
+                  Score: <strong>{endRec.totalSynergyScore}</strong>
                 </span>
-                <span className="ai-advisor-page__iterations">{iterations.toLocaleString()} iter</span>
+                <span className="ai-advisor-page__iterations">{endIter.toLocaleString()} iter</span>
               </>
             )}
           </div>
@@ -186,16 +197,21 @@ export const AiAdvisorPage = () => {
                     <h2 className="ai-advisor-page__section-title">🛒 Current Shop</h2>
                     <div className="ai-advisor-page__shop-row">
                       {privatePlayer.shop_units.map((su, idx) => {
-                        const inTeam = recommendation?.members.some(m => m.unitId === su.unit_id);
+                        const inNow = nowRec?.members.some(m => m.unitId === su.unit_id);
+                        const inEnd = endRec?.members.some(m => m.unitId === su.unit_id);
+                        const inBoth = inNow && inEnd;
                         const heroName = heroesData?.heroes
                           ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
                           : `#${su.unit_id}`;
+                        const cardClass = inBoth ? 'ai-advisor-page__shop-card--both' : inNow ? 'ai-advisor-page__shop-card--now' : inEnd ? 'ai-advisor-page__shop-card--end' : '';
                         return (
-                          <div key={idx} className={`ai-advisor-page__shop-card ${inTeam ? 'ai-advisor-page__shop-card--wanted' : ''}`}>
+                          <div key={idx} className={`ai-advisor-page__shop-card ${cardClass}`}>
                             <HeroPortrait unitId={su.unit_id} rank={0} heroesData={heroesData} />
                             <span className="ai-advisor-page__shop-card-name">{heroName}</span>
                             {su.gold_cost != null && <span className="ai-advisor-page__shop-card-cost">{su.gold_cost}g</span>}
-                            {inTeam && <span className="ai-advisor-page__shop-card-buy">🎯 BUY</span>}
+                            {inBoth && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--both">⭐ BOTH</span>}
+                            {!inBoth && inNow && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--now">⚡ NOW</span>}
+                            {!inBoth && inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end">🏆 END</span>}
                           </div>
                         );
                       })}
@@ -203,7 +219,64 @@ export const AiAdvisorPage = () => {
                   </>
                 )}
 
-                <h2 className="ai-advisor-page__section-title">Recommended Team (10)</h2>
+                {/* Heroes to sell */}
+                {(() => {
+                  if (!players || !privatePlayer || !heroesData?.heroes) return null;
+                  const me = players.find(p => p.player_slot === privatePlayer.player_slot);
+                  if (!me?.units) return null;
+                  const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
+                  const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
+                  const toSell = me.units.filter(u => {
+                    const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
+                    if (!hd || !hd.keywords?.length) return false;
+                    return !nowIds.has(u.unit_id) && !endIds.has(u.unit_id);
+                  });
+                  if (toSell.length === 0) return null;
+                  return (
+                    <>
+                      <h2 className="ai-advisor-page__section-title">🔻 Sell ({toSell.length})</h2>
+                      <div className="ai-advisor-page__shop-row">
+                        {toSell.map((u, idx) => {
+                          const heroName = Object.values(heroesData.heroes).find(h => h.id === u.unit_id)?.displayName || `#${u.unit_id}`;
+                          return (
+                            <div key={idx} className="ai-advisor-page__shop-card ai-advisor-page__shop-card--sell">
+                              <HeroPortrait unitId={u.unit_id} rank={u.rank ?? 1} heroesData={heroesData} />
+                              <span className="ai-advisor-page__shop-card-name">{heroName}</span>
+                              {u.gold_value != null && <span className="ai-advisor-page__shop-card-cost">{u.gold_value}g</span>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  );
+                })()}
+
+                {/* NOW Team */}
+                {nowRec && (
+                  <>
+                    <h2 className="ai-advisor-page__section-title">⚡ Now Team ({boardUnitLimit} slots)</h2>
+                    <div className="ai-advisor-page__team-grid">
+                      {[...nowRec.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m) => {
+                        const expectedStar = m.starMultiplier >= 3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
+                        const starClass = `ai-advisor-page__team-card--star${expectedStar}`;
+                        return (
+                          <div key={m.unitId} className={`ai-advisor-page__team-card ${starClass} ${m.isOwned ? 'ai-advisor-page__team-card--pinned' : ''}`}>
+                            <HeroPortrait unitId={m.unitId} rank={expectedStar} heroesData={heroesData} />
+                            <div className="ai-advisor-page__team-card-info">
+                              <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
+                              <div className="ai-advisor-page__team-card-tags">
+                                <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
+                                {m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--owned">✓ owned</span>}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                <h2 className="ai-advisor-page__section-title">🏆 End-Game Team (10)</h2>
                 <div className="ai-advisor-page__team-grid">
                   {[...recommendation.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m, i) => {
                     // Expected final star: based on starMultiplier thresholds

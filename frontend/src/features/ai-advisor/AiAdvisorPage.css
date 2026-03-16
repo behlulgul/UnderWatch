@@ -240,20 +240,40 @@
 }
 .ai-advisor-page__shop-card:hover { opacity: 0.8; }
 
-.ai-advisor-page__shop-card--wanted {
+.ai-advisor-page__shop-card--now {
   opacity: 1;
   border-color: #4ec04e;
   background: rgba(78, 192, 78, 0.08);
   box-shadow: 0 0 12px rgba(78, 192, 78, 0.3);
 }
+.ai-advisor-page__shop-card--end {
+  opacity: 1;
+  border-color: #5b9bd5;
+  background: rgba(91, 155, 213, 0.08);
+  box-shadow: 0 0 12px rgba(91, 155, 213, 0.3);
+}
+.ai-advisor-page__shop-card--both {
+  opacity: 1;
+  border-color: #f7c948;
+  background: rgba(247, 201, 72, 0.1);
+  box-shadow: 0 0 16px rgba(247, 201, 72, 0.4);
+}
+.ai-advisor-page__shop-card--sell {
+  opacity: 0.85;
+  border-color: #e74c3c;
+  background: rgba(231, 76, 60, 0.08);
+  box-shadow: 0 0 12px rgba(231, 76, 60, 0.2);
+}
 
 .ai-advisor-page__shop-card-name { font-size: 0.7rem; font-weight: 600; color: var(--text-primary, #e0e0e0); text-align: center; text-transform: capitalize; }
 .ai-advisor-page__shop-card-cost { font-size: 0.65rem; color: #f7c948; font-weight: 700; }
 .ai-advisor-page__shop-card-buy {
-  font-size: 0.75rem; font-weight: 800; color: #4ec04e;
-  background: rgba(78, 192, 78, 0.15); padding: 2px 8px; border-radius: 4px;
+  font-size: 0.7rem; font-weight: 800; padding: 2px 8px; border-radius: 4px;
   animation: pulse-buy 1.5s ease-in-out infinite;
 }
+.ai-advisor-page__shop-card-buy--now { color: #4ec04e; background: rgba(78, 192, 78, 0.15); }
+.ai-advisor-page__shop-card-buy--end { color: #5b9bd5; background: rgba(91, 155, 213, 0.15); }
+.ai-advisor-page__shop-card-buy--both { color: #f7c948; background: rgba(247, 201, 72, 0.15); }
 @keyframes pulse-buy {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.7; transform: scale(1.05); }
