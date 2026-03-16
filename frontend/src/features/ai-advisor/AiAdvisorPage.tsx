@@ -181,19 +181,45 @@ export const AiAdvisorPage = () => {
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
                 <h2 className="ai-advisor-page__section-title">Recommended Team (10)</h2>
                 <div className="ai-advisor-page__team-grid">
-                  {recommendation.members.map((m, i) => (
+                  {[...recommendation.members].sort((a, b) => a.tier - b.tier).map((m, i) => {
+                    // Expected final star: based on starMultiplier thresholds
+                    const expectedStar = m.starMultiplier >= 3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
+                    // Progress tracking: copies owned vs target for expected star
+                    const targetCopies = expectedStar >= 3 ? 9 : expectedStar >= 2 ? 3 : 1;
+                    const currentCopies = m.copiesOwned;
+                    const isDone = currentCopies >= targetCopies;
+                    const progressPct = Math.min(100, (currentCopies / targetCopies) * 100);
+                    const starClass = `ai-advisor-page__team-card--star${expectedStar}`;
+                    return (
                     <div key={m.unitId}
-                      className={`ai-advisor-page__team-card ${m.isOwned ? 'ai-advisor-page__team-card--owned' : ''} ${m.isPinned && !m.isOwned ? 'ai-advisor-page__team-card--pinned' : ''}`}>
+                      className={`ai-advisor-page__team-card ${starClass} ${m.isPinned ? 'ai-advisor-page__team-card--pinned' : ''} ${isDone ? 'ai-advisor-page__team-card--done' : ''}`}>
                       <span className="ai-advisor-page__team-index">{i + 1}</span>
                       <HeroPortrait unitId={m.unitId} rank={1} heroesData={heroesData} />
                       <div className="ai-advisor-page__team-card-info">
                         <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
                         <div className="ai-advisor-page__team-card-tags">
                           <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
-                          {m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--owned">OWNED</span>}
-                          {m.isPinned && !m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--pinned">📌</span>}
+                          {/* Progress badge */}
+                          {isDone ? (
+                            <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--done">✅ {expectedStar}★</span>
+                          ) : currentCopies > 0 ? (
+                            <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--progress">
+                              {currentCopies}/{targetCopies} → {expectedStar}★
+                            </span>
+                          ) : (
+                            <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--need">NEED</span>
+                          )}
+                          {m.isPinned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--pinned">📌</span>}
+                          <span className="ai-advisor-page__team-card-power" title="Hero Power">⚡{m.heroPower.toFixed(1)}</span>
                           {!m.isOwned && <span className="ai-advisor-page__team-card-avail">{(m.availability * 100).toFixed(0)}%</span>}
                         </div>
+                        {/* Mini progress bar */}
+                        {!isDone && (
+                          <div className="ai-advisor-page__team-card-progress-bar">
+                            <div className="ai-advisor-page__team-card-progress-fill"
+                              style={{ width: `${progressPct}%`, backgroundColor: expectedStar >= 3 ? '#f7c948' : expectedStar >= 2 ? '#4ec04e' : '#5b9bd5' }} />
+                          </div>
+                        )}
                         <div className="ai-advisor-page__team-card-kw">
                           {m.keywords.map(kw => (
                             <span key={kw}
@@ -204,7 +230,8 @@ export const AiAdvisorPage = () => {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Team Stats Bars */}
@@ -240,7 +267,7 @@ export const AiAdvisorPage = () => {
                     else if (tierFromTop === 1) chipColor = 'ai-advisor-page__syn-chip--green';
                     else chipColor = 'ai-advisor-page__syn-chip--blue';
                     // Demon display override: show as 2/2/2
-                    const displayThresholds = syn.keyword === 2 ? '2/2/2' : thresholds.join('/');
+                    const displayThresholds = thresholds.join('/');
                     return (
                       <div key={syn.keyword}
                         className={`ai-advisor-page__syn-chip ${chipColor}`}>

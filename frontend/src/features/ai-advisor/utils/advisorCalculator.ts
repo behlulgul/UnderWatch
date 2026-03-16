@@ -13,7 +13,7 @@ export const SYNERGY_THRESHOLDS: Record<number, number[]> = {
   34: [2, 4],       // Brawny
   52: [2, 4],       // Brute (Brutal)
   50: [1],          // Champion
-  2:  [1],          // Demon (unique bonus)
+  2:  [2, 4, 6],    // Demon
   3:  [2],          // Dragon
   42: [3, 6],       // Fallen
   53: [2, 4],       // Healer
@@ -51,6 +51,9 @@ export interface TeamMember {
   isOwned: boolean;
   isPinned: boolean;
   availability: number;
+  heroPower: number;       // intrinsic value (stats + synergies)
+  starMultiplier: number;  // expected star upgrade multiplier
+  copiesOwned: number;     // copies player already has (1★=1, 2★=3, 3★=9)
 }
 
 export interface SynergyInfo {
@@ -268,6 +271,168 @@ export function calculateBestTeamStats(heroesData: HeroesData): TeamStats {
   return result;
 }
 
+// ============================================================
+// Hero Power & Star Probability
+// ============================================================
+
+/**
+ * Compute the intrinsic power of a hero within a team context.
+ * Combines normalized stats with synergy contribution.
+ */
+export function calculateHeroPower(
+  hero: HeroData,
+  teamSynergyCounts: Map<number, number>,
+  avgStats: TeamStats,
+  priorities: StatPriorities,
+): number {
+  // 1. Stat score: normalized vs average hero
+  const statKeys: StatKey[] = ['health', 'armor', 'magicResist', 'damage', 'attackSpeed', 'attackRange'];
+  let statScore = 0;
+  for (const stat of statKeys) {
+    const val = getHeroStat(hero, stat);
+    const avg = avgStats[stat] || 1;
+    const normalized = val / avg; // 1.0 = average hero
+    const weight = 1 + (priorities[stat] ?? 0) * 0.5; // priority: -2..+2 → 0..2
+    statScore += normalized * weight;
+  }
+  statScore /= statKeys.length; // Average across stats → ~1.0 for average hero
+
+  // 2. Synergy contribution: how many team synergies does this hero boost?
+  let synergyScore = 0;
+  const heroKeywords = hero.keywords || [];
+  for (const kw of heroKeywords) {
+    const count = teamSynergyCounts.get(kw) || 0;
+    const thresholds = SYNERGY_THRESHOLDS[kw];
+    if (!thresholds) continue;
+    // Check if hero is pushing toward next threshold
+    for (const th of thresholds) {
+      if (count >= th) {
+        synergyScore += 1; // Already at or past this threshold
+      } else if (count + 1 >= th) {
+        synergyScore += 3; // This hero would activate this threshold!
+      } else {
+        synergyScore += 0.3; // Contributing toward a threshold
+      }
+    }
+  }
+
+  return statScore + synergyScore * 0.5;
+}
+
+/**
+ * Calculate expected star multiplier based on pool copies remaining.
+ * Approximates the probability of reaching 1★, 2★, 3★.
+ *
+ * @param remaining - copies left in pool
+ * @param totalInTier - total copies left in this tier across all heroes
+ * @param tierOdds - probability of rolling this tier (0-1)
+ * @param rollBudget - approximate number of rolls a player can do (default 30)
+ * @returns expected star multiplier (1.0 for baseline 1★)
+ */
+export function calculateExpectedStars(
+  remaining: number,
+  totalInTier: number,
+  tierOdds: number,
+  copiesOwned: number = 0,
+  rollBudget: number = 30,
+): number {
+  if (totalInTier <= 0 || tierOdds <= 0) {
+    // Even with 0 remaining in pool, owned copies still count
+    const totalCopies = copiesOwned;
+    if (totalCopies >= 9) return 4.0;
+    if (totalCopies >= 3) return 2.0;
+    return totalCopies > 0 ? 1.0 : 0;
+  }
+
+  // Probability of finding a copy per shop slot
+  const pOneSlot = remaining > 0 ? tierOdds * (remaining / totalInTier) : 0;
+  const pPerRoll = 1 - Math.pow(1 - pOneSlot, 5);
+
+  // Expected NEW copies found + already owned copies
+  const expectedNewCopies = pPerRoll * rollBudget;
+  const totalCopies = copiesOwned + expectedNewCopies;
+
+  // Star multipliers based on total copies (owned + expected)
+  // 1★=1 copy, 2★=3 copies (×2 power), 3★=9 copies (×4 power)
+  let starMultiplier = 1.0;
+  if (totalCopies >= 9) {
+    starMultiplier = 4.0;
+  } else if (totalCopies >= 5) {
+    starMultiplier = 3.0;
+  } else if (totalCopies >= 3) {
+    starMultiplier = 2.0;
+  } else if (totalCopies >= 1) {
+    starMultiplier = 1.0 + (totalCopies - 1) * 0.5;
+  } else {
+    starMultiplier = totalCopies;
+  }
+
+  return starMultiplier;
+}
+
+/**
+ * Score a full team using hero power × star probability.
+ * Used by the explorer for weighted scoring.
+ */
+export function scoreTeamWithPower(
+  teamIds: number[],
+  heroesData: HeroesData,
+  poolCounts: Map<number, PoolCount>,
+  priorities: StatPriorities,
+  ownedCopies: Map<number, number> = new Map(),
+  level: number = 5,
+): number {
+  const avgStats = calculateAverageHeroStats(heroesData);
+  const heroes = Object.values(heroesData.heroes);
+
+  // Build synergy counts for the team
+  const synCounts = new Map<number, number>();
+  const seen = new Set<number>();
+  for (const uid of teamIds) {
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    const hero = heroes.find(h => h.id === uid);
+    if (!hero) continue;
+    for (const kw of (hero.keywords || [])) {
+      synCounts.set(kw, (synCounts.get(kw) || 0) + 1);
+    }
+  }
+
+  // Level odds
+  const levelKey = String(level) as keyof typeof shopOdds;
+  const odds = shopOdds[levelKey];
+
+  let totalScore = 0;
+  for (const uid of teamIds) {
+    const hero = heroes.find(h => h.id === uid);
+    if (!hero) continue;
+
+    const power = calculateHeroPower(hero, synCounts, avgStats, priorities);
+
+    // Star probability — includes copies already owned
+    let starMult = 1.0;
+    const copies = ownedCopies.get(uid) ?? 0;
+    if (odds) {
+      const pool = poolCounts.get(uid);
+      const remaining = pool?.remaining ?? 0;
+      const tierKey = `tier${hero.draftTier}` as keyof typeof odds;
+      const tierOdds = odds[tierKey] ?? 0;
+      let totalInTier = 0;
+      for (const h of heroes) {
+        if (h.draftTier === hero.draftTier) totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
+      }
+      starMult = calculateExpectedStars(remaining, totalInTier, tierOdds, copies);
+    } else if (copies > 0) {
+      // No odds data but still have copies
+      starMult = copies >= 9 ? 4.0 : copies >= 3 ? 2.0 : 1.0;
+    }
+
+    totalScore += power * starMult;
+  }
+
+  return totalScore;
+}
+
 /**
  * Compute a stat-priority bonus for the scoring function.
  * Normalizes each stat relative to the global hero average × 10 (team size).
@@ -387,10 +552,56 @@ export function buildRecommendation(
   ownedIds: Set<number>,
   pins: PinState,
   iterations: number,
+  ownedCopies: Map<number, number> = new Map(),
 ): FullTeamRecommendation {
+  const avgStats = calculateAverageHeroStats(heroesData);
+  const allHeroes = Object.values(heroesData.heroes);
+
+  // Pre-compute synergy counts for hero power calculation
+  const preSynCounts = new Map<number, number>();
+  const preSeen = new Set<number>();
+  for (const uid of teamIds) {
+    if (preSeen.has(uid)) continue;
+    preSeen.add(uid);
+    const hero = heroLookup.get(uid);
+    if (!hero) continue;
+    for (const kw of hero.keywords) preSynCounts.set(kw, (preSynCounts.get(kw) || 0) + 1);
+  }
+
+  // Default priorities for display (neutral)
+  const displayPriorities: StatPriorities = { health: 0, armor: 0, magicResist: 0, damage: 0, attackSpeed: 0, attackRange: 0 };
+
+  // Optimal level for star calculations (compute later, use level 5 as default)
+  const defaultLevel = 5;
+  const levelKey = String(defaultLevel) as keyof typeof shopOdds;
+  const defaultOdds = shopOdds[levelKey];
+
   const members: TeamMember[] = teamIds.map(uid => {
     const hero = heroLookup.get(uid)!;
     const pool = poolCounts.get(uid);
+    const copies = ownedCopies.get(uid) ?? 0;
+    const heroData = allHeroes.find(h => h.id === uid);
+
+    let heroPower = 1.0;
+    let starMult = 1.0;
+
+    if (heroData) {
+      heroPower = calculateHeroPower(heroData, preSynCounts, avgStats, displayPriorities);
+
+      if (defaultOdds) {
+        const remaining = pool?.remaining ?? 0;
+        const tierKey = `tier${hero.tier}` as keyof typeof defaultOdds;
+        const tierOdds = defaultOdds[tierKey] ?? 0;
+        let totalInTier = 0;
+        for (const h of allHeroes) {
+          if (h.draftTier === hero.tier) totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
+        }
+        starMult = calculateExpectedStars(remaining, totalInTier, tierOdds, copies);
+      } else if (copies > 0) {
+        starMult = copies >= 9 ? 4.0 : copies >= 3 ? 2.0 : 1.0;
+      }
+    }
+
     return {
       unitId: uid,
       heroName: hero.heroName,
@@ -399,6 +610,9 @@ export function buildRecommendation(
       isOwned: ownedIds.has(uid),
       isPinned: pins.pinnedHeroes.has(uid),
       availability: ownedIds.has(uid) ? 1 : (pool && pool.total > 0 ? pool.remaining / pool.total : 0),
+      heroPower,
+      starMultiplier: starMult,
+      copiesOwned: copies,
     };
   });
 

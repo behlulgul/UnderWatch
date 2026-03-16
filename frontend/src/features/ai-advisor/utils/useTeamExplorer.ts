@@ -4,9 +4,8 @@ import type { PoolCount } from '@/utils/poolCalculator';
 import {
   SYNERGY_THRESHOLDS,
   getSynergyLevel,
-  scoreTeamSynergy,
+  scoreTeamWithPower,
   buildRecommendation,
-  computeStatBonus,
   type FullTeamRecommendation,
   type PinState,
   type StatPriorities,
@@ -29,55 +28,6 @@ interface ExplorerState {
   currentScore: number;
   temperature: number;
   iterations: number;
-}
-
-/** Score team: synergy + availability + pin bonus + stat priorities */
-function scoreTeamWeighted(
-  teamIds: number[],
-  heroLookup: Map<number, { keywords: number[]; tier: number }>,
-  poolCounts: Map<number, PoolCount>,
-  ownedIds: Set<number>,
-  pins: PinState,
-  heroesData: HeroesData | null,
-  priorities: StatPriorities,
-): number {
-  const synScore = scoreTeamSynergy(teamIds, heroLookup);
-
-  let availSum = 0;
-  let availCount = 0;
-  for (const uid of teamIds) {
-    if (ownedIds.has(uid)) continue;
-    const pool = poolCounts.get(uid);
-    if (pool && pool.total > 0) availSum += pool.remaining / pool.total;
-    availCount++;
-  }
-  const avgAvail = availCount > 0 ? availSum / availCount : 1;
-
-  let pinBonus = 0;
-  if (pins.pinnedSynergies.size > 0) {
-    const counts = new Map<number, number>();
-    const seen = new Set<number>();
-    for (const uid of teamIds) {
-      if (seen.has(uid)) continue;
-      seen.add(uid);
-      const hero = heroLookup.get(uid);
-      if (!hero) continue;
-      for (const kw of hero.keywords) counts.set(kw, (counts.get(kw) || 0) + 1);
-    }
-    for (const kw of pins.pinnedSynergies) {
-      const count = counts.get(kw) || 0;
-      const th = SYNERGY_THRESHOLDS[kw];
-      if (th && getSynergyLevel(count, th) > 0) pinBonus += 2;
-    }
-  }
-
-  // Stat priority bonus
-  let statBonus = 0;
-  if (heroesData) {
-    statBonus = computeStatBonus(teamIds, heroesData, priorities);
-  }
-
-  return (synScore + pinBonus + statBonus) * (0.5 + 0.5 * avgAvail);
 }
 
 function mutate(
@@ -127,6 +77,7 @@ export function useTeamExplorer(
 
   const heroLookup = useRef(new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>());
   const ownedIds = useRef(new Set<number>());
+  const ownedCopiesRef = useRef(new Map<number, number>());
   const lockedIndices = useRef(new Set<number>());
   const candidateIds = useRef<number[]>([]);
 
@@ -139,36 +90,59 @@ export function useTeamExplorer(
 
     const lookup = new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>();
     for (const [key, h] of Object.entries(hd.heroes)) {
+      // Skip underlords, contraptions, and heroes without synergy keywords
+      if (!h.keywords || h.keywords.length === 0) continue;
+      if (key.startsWith('build_') || key.startsWith('wraith_')) continue;
       lookup.set(h.id, {
         unitId: h.id,
         heroName: h.displayName?.replace('#dac_hero_name_', '') || key,
         tier: h.draftTier,
-        keywords: h.keywords || [],
+        keywords: h.keywords,
       });
     }
     heroLookup.current = lookup;
 
+    // Build owned set AND copies map (rank → copies: 1★=1, 2★=3, 3★=9)
+    // Only include owned heroes that exist in the lookup (skip wraiths/contraptions)
     const owned = new Set<number>();
-    for (const u of myPlayer.units || []) owned.add(u.unit_id);
+    const copies = new Map<number, number>();
+    for (const u of myPlayer.units || []) {
+      if (!lookup.has(u.unit_id)) continue; // skip non-hero units
+      owned.add(u.unit_id);
+      const rank = u.rank ?? 1;
+      const unitCopies = Math.pow(3, rank - 1); // 1★=1, 2★=3, 3★=9
+      copies.set(u.unit_id, (copies.get(u.unit_id) ?? 0) + unitCopies);
+    }
     ownedIds.current = owned;
+    ownedCopiesRef.current = copies;
 
-    // Greedy seed
+    // Greedy seed — owned heroes start in team but are NOT locked (can be swapped out)
     const teamIds: number[] = [];
     const locked = new Set<number>();
-    const addHero = (uid: number, lock: boolean) => {
-      if (teamIds.length >= MAX_TEAM) return;
-      teamIds.push(uid);
-      if (lock) locked.add(teamIds.length - 1);
-    };
 
-    for (const uid of owned) addHero(uid, true);
+    // Add owned heroes first (not locked — advisor can suggest selling them)
+    for (const uid of owned) {
+      if (teamIds.length >= MAX_TEAM) break;
+      teamIds.push(uid);
+      // NOT locked: the explorer can swap them out
+    }
+
+    // Add pinned heroes (locked = user explicitly wants them)
     for (const uid of pn.pinnedHeroes) {
-      if (!teamIds.includes(uid)) {
-        const pool = pc.get(uid);
-        if (pool && pool.remaining > 0) addHero(uid, true);
+      if (teamIds.length >= MAX_TEAM) break;
+      if (teamIds.includes(uid)) {
+        // Already in team from owned, lock it
+        locked.add(teamIds.indexOf(uid));
+        continue;
+      }
+      const pool = pc.get(uid);
+      if (pool && pool.remaining > 0) {
+        teamIds.push(uid);
+        locked.add(teamIds.length - 1);
       }
     }
 
+    // Fill remaining with greedy picks
     const teamSet = new Set(teamIds);
     while (teamIds.length < MAX_TEAM) {
       let bestId = -1;
@@ -178,19 +152,35 @@ export function useTeamExplorer(
         const pool = pc.get(uid);
         if (!pool || pool.remaining <= 0) continue;
         const avail = pool.total > 0 ? pool.remaining / pool.total : 0;
-        const before = scoreTeamSynergy(teamIds, lookup);
-        teamIds.push(uid);
-        const after = scoreTeamSynergy(teamIds, lookup);
-        teamIds.pop();
+        // Simple synergy gain for seeding
+        const synCounts = new Map<number, number>();
+        const seenKw = new Set<number>();
+        for (const tid of teamIds) {
+          if (seenKw.has(tid)) continue;
+          seenKw.add(tid);
+          const th = lookup.get(tid);
+          if (!th) continue;
+          for (const kw of th.keywords) synCounts.set(kw, (synCounts.get(kw) || 0) + 1);
+        }
+        let synergyGain = 0;
+        for (const kw of hero.keywords) {
+          const count = synCounts.get(kw) || 0;
+          const th = SYNERGY_THRESHOLDS[kw];
+          if (th) {
+            const before = getSynergyLevel(count, th);
+            const after = getSynergyLevel(count + 1, th);
+            synergyGain += after - before;
+          }
+        }
         let pinBonus = 1;
         for (const kw of hero.keywords) {
           if (pn.pinnedSynergies.has(kw)) { pinBonus = 2; break; }
         }
-        const sc = (after - before) * avail * pinBonus;
+        const sc = synergyGain * avail * pinBonus;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
-      addHero(bestId, false);
+      teamIds.push(bestId);
       teamSet.add(bestId);
     }
 
@@ -202,15 +192,18 @@ export function useTeamExplorer(
     }
     candidateIds.current = cands;
 
-    const score = scoreTeamWeighted(teamIds, lookup, pc, owned, pn, hd, pr);
+    // Score with the new power-based scoring
+    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies) : 0;
     stateRef.current = {
       bestTeam: [...teamIds], bestScore: score,
       currentTeam: [...teamIds], currentScore: score,
       temperature: INITIAL_TEMPERATURE, iterations: 0,
     };
 
-    const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0);
-    setResult(rec);
+    if (hd) {
+      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies);
+      setResult(rec);
+    }
     setIterations(0);
   }, []);
 
@@ -228,7 +221,7 @@ export function useTeamExplorer(
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const newScore = scoreTeamWeighted(newTeam, heroLookup.current, pc, ownedIds.current, pn, hd, pr);
+        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current) : 0;
         const delta = newScore - state.currentScore;
 
         if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {
@@ -245,7 +238,7 @@ export function useTeamExplorer(
 
       if (state.iterations % 500 < BATCH_SIZE && hd) {
         const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations
+          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current
         );
         setResult(rec);
         setIterations(state.iterations);
