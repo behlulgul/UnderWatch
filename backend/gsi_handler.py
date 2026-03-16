@@ -248,22 +248,37 @@ def process_public_player_state(gsi_public_player_state, timestamp):
     # Active match mode
     sequence_num = gsi_public_player_state['sequence_number']
     
+    # --- DETECT NEW GAME (sequence number reset) ---
+    # If sequence number drops significantly, the game has restarted
+    if account_id in match_state.sequences:
+        old_seq = match_state.sequences[account_id]
+        if sequence_num < old_seq - 10:  # Significant drop = new game
+            print(f"[MATCH ABANDONED] Sequence reset detected for {account_id} ({old_seq}→{sequence_num})")
+            abandon_match(match_state.match_id, timestamp, reason="Sequence number reset (new game)")
+            return False
+    
     # Skip if same or older sequence number
     if account_id in match_state.sequences and match_state.sequences[account_id] >= sequence_num:
         return False
     
-    # Check if client owner has reset (indicates abandoned previous game)
+    # --- DETECT NEW GAME (health/level reset for client owner) ---
     if match_state.private_player_account_id and account_id == match_state.private_player_account_id and account_id in match_state.latest_processed_public_player_states:
-        old_health = match_state.latest_processed_public_player_states[account_id].get('health', 0)
-        old_slot = match_state.latest_processed_public_player_states[account_id].get('player_slot', 0)
+        old_state = match_state.latest_processed_public_player_states[account_id]
+        old_health = old_state.get('health', 0)
+        old_level = old_state.get('level', 1)
+        old_slot = old_state.get('player_slot', 0)
         new_health = gsi_public_player_state.get('health', 0)
+        new_level = gsi_public_player_state.get('level', 1)
         new_slot = gsi_public_player_state.get('player_slot', 0)
         
-        # Detect game abandonment: health reset to 100 OR slot changed
-        if (new_health == 100 and old_health < 100) or (new_slot != old_slot and new_slot > 0):
-            print(f"[MATCH ABANDONED] Detected new game start (health: {old_health}→{new_health}, slot: {old_slot}→{new_slot})")
+        # Detect: health back to 100 + level back to 1 = definitely a new game
+        is_fresh_game = (new_health == 100 and new_level <= 1 and (old_health < 100 or old_level > 1))
+        is_slot_change = (new_slot != old_slot and new_slot > 0)
+        is_health_reset = (new_health == 100 and old_health < 100)
+        
+        if is_fresh_game or is_slot_change or is_health_reset:
+            print(f"[MATCH ABANDONED] New game detected for client owner (health: {old_health}→{new_health}, level: {old_level}→{new_level}, slot: {old_slot}→{new_slot})")
             abandon_match(match_state.match_id, timestamp, reason="Client owner started new game")
-            # Don't process this update; it belongs to the new game
             return False
     
     # Only process if player is already in match
