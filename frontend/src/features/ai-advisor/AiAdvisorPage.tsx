@@ -1,54 +1,85 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { EmptyState } from '@/components/shared';
 import { HeroPortrait } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
-import { calculatePoolCounts, shopOdds } from '@/utils/poolCalculator';
+import { calculatePoolCounts } from '@/utils/poolCalculator';
 import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
 import {
-  buildCurrentTeamState,
-  generateRecommendations,
-  getActiveSynergies,
-  type HeroRecommendation,
-  type SynergyDelta,
+  getAllSynergies,
+  calculateBestTeamStats,
+  DEFAULT_PRIORITIES,
+  STAT_LABELS,
+  type PinState,
+  type StatPriorities,
+  type StatKey,
 } from './utils/advisorCalculator';
+import { useTeamExplorer } from './utils/useTeamExplorer';
 import './AiAdvisorPage.css';
 
 export const AiAdvisorPage = () => {
   const { currentMatch, players, privatePlayer } = useAppSelector((state) => state.match);
   const { heroesData } = useHeroesDataContext();
-  const [selectedHero, setSelectedHero] = useState<HeroRecommendation | null>(null);
+
+  const [pinnedHeroes, setPinnedHeroes] = useState<Set<number>>(new Set());
+  const [pinnedSynergies, setPinnedSynergies] = useState<Set<number>>(new Set());
+  const [heroSearch, setHeroSearch] = useState('');
+  const [priorities, setPriorities] = useState<StatPriorities>({ ...DEFAULT_PRIORITIES });
+
+  const pins: PinState = useMemo(() => ({ pinnedHeroes, pinnedSynergies }), [pinnedHeroes, pinnedSynergies]);
 
   const poolCounts = useMemo(() => {
     if (!players || !heroesData) return new Map();
     return calculatePoolCounts(players, heroesData);
   }, [players, heroesData]);
 
-  const teamState = useMemo(() => {
-    if (!players || !privatePlayer || !heroesData) return null;
-    return buildCurrentTeamState(players, privatePlayer, heroesData);
-  }, [players, privatePlayer, heroesData]);
+  const { recommendation, iterations } = useTeamExplorer(
+    players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities
+  );
 
-  const recommendations = useMemo(() => {
-    if (!teamState || !heroesData || poolCounts.size === 0) return [];
-    return generateRecommendations(teamState, poolCounts, heroesData, 12);
-  }, [teamState, poolCounts, heroesData]);
+  const allSynergies = useMemo(() => getAllSynergies(), []);
 
-  const activeSynergies = useMemo(() => {
-    if (!teamState) return [];
-    return getActiveSynergies(teamState);
-  }, [teamState]);
+  const heroList = useMemo(() => {
+    if (!heroesData?.heroes) return [];
+    return Object.entries(heroesData.heroes)
+      .map(([key, h]) => ({
+        unitId: h.id,
+        name: h.displayName?.replace('#dac_hero_name_', '') || key,
+        tier: h.draftTier,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [heroesData]);
 
-  // Roll odds for the player's current level
-  const currentOdds = useMemo(() => {
-    if (!teamState) return null;
-    const levelKey = String(Math.min(10, Math.max(1, teamState.level))) as keyof typeof shopOdds;
-    return shopOdds[levelKey];
-  }, [teamState]);
+  const filteredHeroes = useMemo(() => {
+    if (!heroSearch.trim()) return heroList.slice(0, 20);
+    const q = heroSearch.toLowerCase();
+    return heroList.filter(h => h.name.toLowerCase().includes(q)).slice(0, 20);
+  }, [heroList, heroSearch]);
 
-  const tierColors: Record<number, string> = {
-    1: '#b0b0b0', 2: '#4ec04e', 3: '#5b9bd5', 4: '#c76dda', 5: '#f7c948',
+  const togglePinHero = useCallback((unitId: number) => {
+    setPinnedHeroes(prev => { const n = new Set(prev); if (n.has(unitId)) n.delete(unitId); else n.add(unitId); return n; });
+  }, []);
+  const togglePinSynergy = useCallback((keyword: number) => {
+    setPinnedSynergies(prev => { const n = new Set(prev); if (n.has(keyword)) n.delete(keyword); else n.add(keyword); return n; });
+  }, []);
+
+  const adjustPriority = useCallback((stat: StatKey, delta: number) => {
+    setPriorities(prev => ({
+      ...prev,
+      [stat]: Math.max(-2, Math.min(2, prev[stat] + delta)),
+    }));
+  }, []);
+
+  const tc: Record<number, string> = { 1: '#b0b0b0', 2: '#4ec04e', 3: '#5b9bd5', 4: '#c76dda', 5: '#f7c948' };
+
+  // Bar max = best possible team (top 10 heroes per stat)
+  const statMaxes = useMemo(() => {
+    if (!heroesData) return { health: 1, armor: 1, magicResist: 1, damage: 1, attackSpeed: 1, attackRange: 1 };
+    return calculateBestTeamStats(heroesData);
+  }, [heroesData]);
+  const statColors: Record<StatKey, string> = {
+    health: '#e74c3c', armor: '#f39c12', magicResist: '#9b59b6', damage: '#e67e22', attackSpeed: '#2ecc71', attackRange: '#3498db',
   };
 
   return (
@@ -60,236 +91,212 @@ export const AiAdvisorPage = () => {
               <span className="ai-advisor-page__title-icon">🧠</span>
               AI Advisor
             </h1>
+            {recommendation && (
+              <>
+                <span className="ai-advisor-page__title-score">
+                  Score: <strong>{recommendation.totalSynergyScore}</strong>
+                </span>
+                <span className="ai-advisor-page__iterations">{iterations.toLocaleString()} iter</span>
+              </>
+            )}
           </div>
 
           {!currentMatch ? (
-            <EmptyState
-              title="No Active Match"
-              message="Waiting for GSI data from Dota Underlords..."
-              showSpinner
-            />
-          ) : !teamState ? (
-            <EmptyState
-              title="Waiting for Player Data"
-              message="Player state not yet available..."
-              showSpinner
-            />
+            <EmptyState title="No Active Match" message="Waiting for GSI data..." showSpinner />
+          ) : !recommendation ? (
+            <EmptyState title="Computing..." message="Building optimal team..." showSpinner />
           ) : (
             <div className="ai-advisor-page__content">
-              {/* Left Panel: Current State */}
+              {/* LEFT: Pins + Stats Priorities */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--left">
+                {/* Stat Priorities */}
                 <div className="ai-advisor-page__section">
-                  <h2 className="ai-advisor-page__section-title">Your Team</h2>
-                  <div className="ai-advisor-page__team-info">
-                    <div className="ai-advisor-page__stat">
-                      <span className="ai-advisor-page__stat-label">Level</span>
-                      <span className="ai-advisor-page__stat-value">{teamState.level}</span>
-                    </div>
-                    <div className="ai-advisor-page__stat">
-                      <span className="ai-advisor-page__stat-label">Units</span>
-                      <span className="ai-advisor-page__stat-value">
-                        {teamState.units.length} / {teamState.boardUnitLimit}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="ai-advisor-page__team-units">
-                    {teamState.units.map((unit, i) => (
-                      <HeroPortrait key={`${unit.unitId}-${i}`} unitId={unit.unitId} rank={unit.rank} heroesData={heroesData} />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="ai-advisor-page__section">
-                  <h2 className="ai-advisor-page__section-title">Synergies</h2>
-                  <div className="ai-advisor-page__synergies">
-                    {activeSynergies.map((syn) => (
-                      <div
-                        key={syn.keyword}
-                        className={`ai-advisor-page__synergy ${syn.level > 0 ? 'ai-advisor-page__synergy--active' : ''}`}
-                      >
-                        <span className="ai-advisor-page__synergy-name">{syn.name}</span>
-                        <span className="ai-advisor-page__synergy-count">
-                          {syn.count}
-                          <span className="ai-advisor-page__synergy-thresholds">
-                            /{syn.thresholds.join('/')}
+                  <h2 className="ai-advisor-page__section-title">Stat Priorities</h2>
+                  <div className="ai-advisor-page__stat-priorities">
+                    {(Object.keys(STAT_LABELS) as StatKey[]).map(stat => (
+                      <div key={stat} className="ai-advisor-page__stat-prio-row">
+                        <span className="ai-advisor-page__stat-prio-label">{STAT_LABELS[stat]}</span>
+                        <div className="ai-advisor-page__stat-prio-controls">
+                          <button type="button" className="ai-advisor-page__stat-prio-btn"
+                            onClick={() => adjustPriority(stat, -1)}
+                            disabled={priorities[stat] <= -2}>−</button>
+                          <span className={`ai-advisor-page__stat-prio-val ${priorities[stat] > 0 ? 'ai-advisor-page__stat-prio-val--pos' : ''} ${priorities[stat] < 0 ? 'ai-advisor-page__stat-prio-val--neg' : ''}`}>
+                            {priorities[stat] > 0 ? '+' : ''}{priorities[stat]}
                           </span>
-                        </span>
-                        {syn.level > 0 && (
-                          <span className="ai-advisor-page__synergy-badge">✓ {syn.level}</span>
-                        )}
+                          <button type="button" className="ai-advisor-page__stat-prio-btn"
+                            onClick={() => adjustPriority(stat, 1)}
+                            disabled={priorities[stat] >= 2}>+</button>
+                        </div>
                       </div>
                     ))}
-                    {activeSynergies.length === 0 && (
-                      <div className="ai-advisor-page__empty-hint">No units yet</div>
-                    )}
                   </div>
                 </div>
 
+                {/* Pin Synergies */}
                 <div className="ai-advisor-page__section">
-                  <h2 className="ai-advisor-page__section-title">Roll Odds (Lvl {teamState.level})</h2>
-                  {currentOdds && (
-                    <div className="ai-advisor-page__odds">
-                      {([1, 2, 3, 4, 5] as const).map((tier) => {
-                        const prob = currentOdds[`tier${tier}` as keyof typeof currentOdds];
-                        return (
-                          <div key={tier} className="ai-advisor-page__odd-row">
-                            <span className="ai-advisor-page__odd-tier" style={{ color: tierColors[tier] }}>
-                              ★{tier}
-                            </span>
-                            <div className="ai-advisor-page__odd-bar-bg">
-                              <div
-                                className="ai-advisor-page__odd-bar"
-                                style={{ width: `${prob * 100}%`, backgroundColor: tierColors[tier] }}
-                              />
-                            </div>
-                            <span className="ai-advisor-page__odd-value">{Math.round(prob * 100)}%</span>
-                          </div>
-                        );
+                  <h2 className="ai-advisor-page__section-title">Pin Synergies</h2>
+                  <div className="ai-advisor-page__pin-grid">
+                    {allSynergies.map(syn => (
+                      <button key={syn.keyword} type="button"
+                        className={`ai-advisor-page__pin-btn ${pinnedSynergies.has(syn.keyword) ? 'ai-advisor-page__pin-btn--active' : ''}`}
+                        onClick={() => togglePinSynergy(syn.keyword)}>{syn.name}</button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pin Heroes */}
+                <div className="ai-advisor-page__section">
+                  <h2 className="ai-advisor-page__section-title">Pin Heroes</h2>
+                  <input type="text" className="ai-advisor-page__search" placeholder="Search..." value={heroSearch}
+                    onChange={e => setHeroSearch(e.target.value)} />
+                  {pinnedHeroes.size > 0 && (
+                    <div className="ai-advisor-page__pinned-heroes">
+                      {Array.from(pinnedHeroes).map(uid => {
+                        const hero = heroList.find(h => h.unitId === uid);
+                        return hero ? (
+                          <button key={uid} type="button" className="ai-advisor-page__pinned-hero"
+                            onClick={() => togglePinHero(uid)} title={`Unpin ${hero.name}`}>
+                            <HeroPortrait unitId={uid} rank={1} heroesData={heroesData} />
+                            <span className="ai-advisor-page__pinned-hero-x">✕</span>
+                          </button>
+                        ) : null;
                       })}
                     </div>
                   )}
-                </div>
-              </div>
-
-              {/* Center Panel: Recommendations */}
-              <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
-                <h2 className="ai-advisor-page__section-title">
-                  Top Recommendations
-                  <span className="ai-advisor-page__section-subtitle">
-                    Click a hero for details
-                  </span>
-                </h2>
-
-                {recommendations.length === 0 ? (
-                  <div className="ai-advisor-page__empty-hint">
-                    No recommendations — add some units first!
-                  </div>
-                ) : (
-                  <div className="ai-advisor-page__recommendations">
-                    {recommendations.map((rec, index) => (
-                      <button
-                        key={rec.unitId}
-                        className={`ai-advisor-page__rec-card ${selectedHero?.unitId === rec.unitId ? 'ai-advisor-page__rec-card--selected' : ''}`}
-                        onClick={() => setSelectedHero(rec)}
-                        type="button"
-                      >
-                        <span className="ai-advisor-page__rec-rank">#{index + 1}</span>
-                        <HeroPortrait unitId={rec.unitId} rank={1} heroesData={heroesData} />
-                        <div className="ai-advisor-page__rec-info">
-                          <span className="ai-advisor-page__rec-name">{rec.heroName}</span>
-                          <div className="ai-advisor-page__rec-tags">
-                            <span
-                              className="ai-advisor-page__rec-tier"
-                              style={{ color: tierColors[rec.tier] }}
-                            >
-                              ★{rec.tier}
-                            </span>
-                            {rec.newSynergies.length > 0 && (
-                              <span className="ai-advisor-page__rec-badge ai-advisor-page__rec-badge--new">
-                                +{rec.newSynergies.length} new
-                              </span>
-                            )}
-                            {rec.upgradedSynergies.length > 0 && (
-                              <span className="ai-advisor-page__rec-badge ai-advisor-page__rec-badge--upgrade">
-                                ↑{rec.upgradedSynergies.length}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="ai-advisor-page__rec-scores">
-                          <div className="ai-advisor-page__rec-score-main">
-                            {(rec.score * 100).toFixed(1)}
-                          </div>
-                          <div className="ai-advisor-page__rec-score-detail">
-                            <span title="Shop probability">{(rec.rollProbability * 100).toFixed(0)}% shop</span>
-                            <span title="Pool availability">{(rec.availability * 100).toFixed(0)}% pool</span>
-                          </div>
-                        </div>
+                  <div className="ai-advisor-page__hero-picker">
+                    {filteredHeroes.map(hero => (
+                      <button key={hero.unitId} type="button"
+                        className={`ai-advisor-page__hero-pick ${pinnedHeroes.has(hero.unitId) ? 'ai-advisor-page__hero-pick--pinned' : ''}`}
+                        onClick={() => togglePinHero(hero.unitId)}>
+                        <span className="ai-advisor-page__hero-pick-tier" style={{ color: tc[hero.tier] }}>★{hero.tier}</span>
+                        <span className="ai-advisor-page__hero-pick-name">{hero.name}</span>
+                        {pinnedHeroes.has(hero.unitId) && <span>📌</span>}
                       </button>
                     ))}
                   </div>
-                )}
+                </div>
               </div>
 
-              {/* Right Panel: What-If Preview */}
+              {/* CENTER: Full Team + Stats Bars */}
+              <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
+                <h2 className="ai-advisor-page__section-title">Recommended Team (10)</h2>
+                <div className="ai-advisor-page__team-grid">
+                  {recommendation.members.map((m, i) => (
+                    <div key={m.unitId}
+                      className={`ai-advisor-page__team-card ${m.isOwned ? 'ai-advisor-page__team-card--owned' : ''} ${m.isPinned && !m.isOwned ? 'ai-advisor-page__team-card--pinned' : ''}`}>
+                      <span className="ai-advisor-page__team-index">{i + 1}</span>
+                      <HeroPortrait unitId={m.unitId} rank={1} heroesData={heroesData} />
+                      <div className="ai-advisor-page__team-card-info">
+                        <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
+                        <div className="ai-advisor-page__team-card-tags">
+                          <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
+                          {m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--owned">OWNED</span>}
+                          {m.isPinned && !m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--pinned">📌</span>}
+                          {!m.isOwned && <span className="ai-advisor-page__team-card-avail">{(m.availability * 100).toFixed(0)}%</span>}
+                        </div>
+                        <div className="ai-advisor-page__team-card-kw">
+                          {m.keywords.map(kw => (
+                            <span key={kw}
+                              className={`ai-advisor-page__team-card-kw-tag ${pinnedSynergies.has(kw) ? 'ai-advisor-page__team-card-kw-tag--pinned' : ''}`}>
+                              {getSynergyNameByKeyword(kw) || `#${kw}`}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Team Stats Bars */}
+                <h2 className="ai-advisor-page__section-title" style={{ marginTop: '1rem' }}>Team Stats</h2>
+                <div className="ai-advisor-page__stats-bars">
+                  {(Object.keys(STAT_LABELS) as StatKey[]).map(stat => {
+                    const val = recommendation.teamStats[stat];
+                    const pct = Math.min(100, (val / (statMaxes[stat] || 1)) * 100);
+                    return (
+                      <div key={stat} className="ai-advisor-page__stat-bar-row">
+                        <span className="ai-advisor-page__stat-bar-label">{STAT_LABELS[stat]}</span>
+                        <div className="ai-advisor-page__stat-bar-bg">
+                          <div className="ai-advisor-page__stat-bar-fill"
+                            style={{ width: `${pct}%`, backgroundColor: statColors[stat] }} />
+                        </div>
+                        <span className="ai-advisor-page__stat-bar-value">{val < 10 ? val.toFixed(2) : Math.round(val)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Synergies */}
+                <h2 className="ai-advisor-page__section-title" style={{ marginTop: '1rem' }}>Team Synergies</h2>
+                <div className="ai-advisor-page__synergy-grid">
+                  {recommendation.synergies.map(syn => {
+                    // Color based on activation tier: gold=max, green=max-1, blue=max-2, grey=inactive
+                    const thresholds = syn.thresholds;
+                    const activatedIndex = [...thresholds].reverse().findIndex(t => syn.count >= t);
+                    const tierFromTop = activatedIndex >= 0 ? activatedIndex : -1;
+                    let chipColor = '';
+                    if (!syn.isActive) chipColor = '';
+                    else if (tierFromTop === 0) chipColor = 'ai-advisor-page__syn-chip--gold';
+                    else if (tierFromTop === 1) chipColor = 'ai-advisor-page__syn-chip--green';
+                    else chipColor = 'ai-advisor-page__syn-chip--blue';
+                    // Demon display override: show as 2/2/2
+                    const displayThresholds = syn.keyword === 2 ? '2/2/2' : thresholds.join('/');
+                    return (
+                      <div key={syn.keyword}
+                        className={`ai-advisor-page__syn-chip ${chipColor}`}>
+                        <span className="ai-advisor-page__syn-chip-name">{syn.name}</span>
+                        <span className="ai-advisor-page__syn-chip-count">{syn.count} of {displayThresholds}</span>
+                        {syn.isActive && <span className="ai-advisor-page__syn-chip-level">Lv{syn.level}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* RIGHT: Optimal Level */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--right">
-                <h2 className="ai-advisor-page__section-title">What If?</h2>
-                {!selectedHero ? (
-                  <div className="ai-advisor-page__empty-hint">
-                    Select a hero to preview synergy changes
+                <h2 className="ai-advisor-page__section-title">Optimal Roll Level</h2>
+                <div className="ai-advisor-page__optimal-level">
+                  <div className="ai-advisor-page__optimal-big">
+                    <span className="ai-advisor-page__optimal-label">Reroll at level</span>
+                    <span className="ai-advisor-page__optimal-value">{recommendation.optimalLevel.level}</span>
                   </div>
-                ) : (
-                  <div className="ai-advisor-page__preview">
-                    <div className="ai-advisor-page__preview-header">
-                      <HeroPortrait unitId={selectedHero.unitId} rank={1} heroesData={heroesData} />
-                      <div className="ai-advisor-page__preview-name">
-                        <span className="ai-advisor-page__preview-hero-name">{selectedHero.heroName}</span>
-                        <span
-                          className="ai-advisor-page__preview-tier"
-                          style={{ color: tierColors[selectedHero.tier] }}
-                        >
-                          Tier {selectedHero.tier}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="ai-advisor-page__preview-synergies">
-                      <h3 className="ai-advisor-page__preview-subtitle">Hero Synergies</h3>
-                      <div className="ai-advisor-page__preview-kw-list">
-                        {selectedHero.keywords.map((kw) => (
-                          <span key={kw} className="ai-advisor-page__preview-kw">
-                            {getSynergyNameByKeyword(kw) || `#${kw}`}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {selectedHero.newSynergies.length > 0 && (
-                      <div className="ai-advisor-page__preview-section">
-                        <h3 className="ai-advisor-page__preview-subtitle ai-advisor-page__preview-subtitle--new">
-                          ✨ New Synergies Activated
-                        </h3>
-                        {selectedHero.newSynergies.map((delta) => (
-                          <SynergyDeltaRow key={delta.keyword} delta={delta} />
-                        ))}
-                      </div>
-                    )}
-
-                    {selectedHero.upgradedSynergies.length > 0 && (
-                      <div className="ai-advisor-page__preview-section">
-                        <h3 className="ai-advisor-page__preview-subtitle ai-advisor-page__preview-subtitle--upgrade">
-                          ⬆ Synergies Upgraded
-                        </h3>
-                        {selectedHero.upgradedSynergies.map((delta) => (
-                          <SynergyDeltaRow key={delta.keyword} delta={delta} />
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="ai-advisor-page__preview-section">
-                      <h3 className="ai-advisor-page__preview-subtitle">Score Breakdown</h3>
-                      <div className="ai-advisor-page__preview-scores">
-                        <div className="ai-advisor-page__preview-score-row">
-                          <span>Synergy Gain</span>
-                          <span className="ai-advisor-page__preview-score-val">{selectedHero.synergyGain}</span>
-                        </div>
-                        <div className="ai-advisor-page__preview-score-row">
-                          <span>Pool Availability</span>
-                          <span className="ai-advisor-page__preview-score-val">{(selectedHero.availability * 100).toFixed(0)}%</span>
-                        </div>
-                        <div className="ai-advisor-page__preview-score-row">
-                          <span>Shop Probability</span>
-                          <span className="ai-advisor-page__preview-score-val">{(selectedHero.rollProbability * 100).toFixed(1)}%</span>
-                        </div>
-                        <div className="ai-advisor-page__preview-score-row ai-advisor-page__preview-score-row--total">
-                          <span>Final Score</span>
-                          <span className="ai-advisor-page__preview-score-val">{(selectedHero.score * 100).toFixed(2)}</span>
-                        </div>
-                      </div>
-                    </div>
+                  <div className="ai-advisor-page__optimal-score">
+                    Roll Score: {recommendation.optimalLevel.teamRollScore.toFixed(2)}
                   </div>
-                )}
+                </div>
+
+                <div className="ai-advisor-page__section">
+                  <h3 className="ai-advisor-page__section-title">Tier Breakdown</h3>
+                  {recommendation.optimalLevel.tierBreakdown.map(tb => (
+                    <div key={tb.tier} className="ai-advisor-page__tier-row">
+                      <span style={{ color: tc[tb.tier], fontWeight: 700 }}>★{tb.tier}</span>
+                      <span>{(tb.odds * 100).toFixed(0)}%</span>
+                      <span>{tb.heroCount} hero{tb.heroCount > 1 ? 'es' : ''}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="ai-advisor-page__section">
+                  <h3 className="ai-advisor-page__section-title">All Levels</h3>
+                  <div className="ai-advisor-page__levels-chart">
+                    {recommendation.allLevels.map(lv => {
+                      const maxS = Math.max(...recommendation.allLevels.map(l => l.teamRollScore), 0.01);
+                      const pct = (lv.teamRollScore / maxS) * 100;
+                      const isOpt = lv.level === recommendation.optimalLevel.level;
+                      return (
+                        <div key={lv.level} className={`ai-advisor-page__level-row ${isOpt ? 'ai-advisor-page__level-row--optimal' : ''}`}>
+                          <span className="ai-advisor-page__level-num">Lv{lv.level}</span>
+                          <div className="ai-advisor-page__level-bar-bg">
+                            <div className="ai-advisor-page__level-bar"
+                              style={{ width: `${pct}%`, background: isOpt ? '#4ec04e' : '#5b9bd5' }} />
+                          </div>
+                          <span className="ai-advisor-page__level-score">{lv.teamRollScore.toFixed(2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -298,21 +305,3 @@ export const AiAdvisorPage = () => {
     </AppLayout>
   );
 };
-
-// Small sub-component for synergy delta display
-const SynergyDeltaRow = ({ delta }: { delta: SynergyDelta }) => (
-  <div className="ai-advisor-page__delta-row">
-    <span className="ai-advisor-page__delta-name">{delta.name}</span>
-    <span className="ai-advisor-page__delta-change">
-      {delta.currentCount} → {delta.newCount}
-      {delta.isNewActivation && (
-        <span className="ai-advisor-page__delta-badge ai-advisor-page__delta-badge--new">NEW</span>
-      )}
-      {delta.isUpgrade && (
-        <span className="ai-advisor-page__delta-badge ai-advisor-page__delta-badge--upgrade">
-          {delta.currentLevel}→{delta.newLevel}
-        </span>
-      )}
-    </span>
-  </div>
-);

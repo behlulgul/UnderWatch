@@ -1,5 +1,5 @@
 import type { PlayerState, PrivatePlayerState } from '@/types';
-import type { HeroesData } from '@/utils/heroHelpers';
+import type { HeroesData, HeroData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import { shopOdds } from '@/utils/poolCalculator';
 import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
@@ -34,54 +34,82 @@ export const SYNERGY_THRESHOLDS: Record<number, number[]> = {
   54: [2, 4],       // Vigilant
   55: [3],          // Void
   24: [3, 6],       // Warrior
-  // Shaman not in keyword_mappings — skip for now
 };
+
+const MAX_TEAM_SIZE = 10;
+const DEFAULT_RANK = 1; // rank index for stat calculations (0-indexed)
 
 // ============================================================
 // Types
 // ============================================================
 
-export interface HeroRecommendation {
+export interface TeamMember {
   unitId: number;
   heroName: string;
   tier: number;
   keywords: number[];
-  score: number;
-  synergyGain: number;
+  isOwned: boolean;
+  isPinned: boolean;
   availability: number;
-  rollProbability: number;
-  newSynergies: SynergyDelta[];
-  upgradedSynergies: SynergyDelta[];
 }
 
-export interface SynergyDelta {
+export interface SynergyInfo {
   keyword: number;
   name: string;
-  currentCount: number;
-  newCount: number;
-  currentLevel: number;  // 0 = inactive
-  newLevel: number;
-  isNewActivation: boolean;
-  isUpgrade: boolean;
+  count: number;
+  level: number;
+  thresholds: number[];
+  isActive: boolean;
 }
 
-export interface CurrentTeamState {
-  units: { unitId: number; rank: number }[];
+export interface OptimalLevelInfo {
   level: number;
-  boardUnitLimit: number;
-  synergyCounts: Map<number, number>; // keyword -> unique unit count
-  synergyLevels: Map<number, number>; // keyword -> current activated level (0 if none)
+  teamRollScore: number;
+  tierBreakdown: { tier: number; odds: number; heroCount: number }[];
+}
+
+export interface TeamStats {
+  health: number;
+  armor: number;
+  magicResist: number;
+  damage: number;
+  attackSpeed: number;
+  attackRange: number;
+}
+
+export type StatKey = keyof TeamStats;
+
+export const STAT_LABELS: Record<StatKey, string> = {
+  health: 'Health',
+  armor: 'Armor',
+  magicResist: 'Magic Resist',
+  damage: 'Damage',
+  attackSpeed: 'Attack Speed',
+  attackRange: 'Attack Range',
+};
+
+export type StatPriorities = Record<StatKey, number>; // -2 to +2
+
+export interface FullTeamRecommendation {
+  members: TeamMember[];
+  synergies: SynergyInfo[];
+  optimalLevel: OptimalLevelInfo;
+  allLevels: OptimalLevelInfo[];
+  totalSynergyScore: number;
+  teamStats: TeamStats;
+  iterations?: number;
+}
+
+export interface PinState {
+  pinnedHeroes: Set<number>;
+  pinnedSynergies: Set<number>;
 }
 
 // ============================================================
 // Helpers
 // ============================================================
 
-/**
- * Get the active synergy level for a given count and threshold array.
- * Returns the highest threshold that is <= count, or 0 if none.
- */
-function getSynergyLevel(count: number, thresholds: number[]): number {
+export function getSynergyLevel(count: number, thresholds: number[]): number {
   let level = 0;
   for (const t of thresholds) {
     if (count >= t) level = t;
@@ -90,234 +118,397 @@ function getSynergyLevel(count: number, thresholds: number[]): number {
 }
 
 /**
- * Build the current team state from the private player's data.
+ * Weighted synergy score: higher tiers are worth exponentially more.
+ * tier index 0 = base, tier index 1 = ×1.5, tier index 2 = ×2.25, etc.
  */
-export function buildCurrentTeamState(
-  players: PlayerState[],
-  privatePlayer: PrivatePlayerState | null,
-  heroesData: HeroesData | null
-): CurrentTeamState | null {
-  if (!privatePlayer || !heroesData?.heroes || !players.length) return null;
+const TIER_MULTIPLIER = 1.5;
 
-  // Find the player matching private player slot
-  const myPlayer = players.find(p => p.player_slot === privatePlayer.player_slot);
-  if (!myPlayer) return null;
-
-  // Extract units
-  const units = (myPlayer.units || []).map(u => ({
-    unitId: u.unit_id,
-    rank: u.rank || 1,
-  }));
-
-  // Count unique units per synergy keyword
-  const synergyCounts = new Map<number, number>();
-  const seenUnitIds = new Set<number>();
-
-  for (const unit of myPlayer.units || []) {
-    if (seenUnitIds.has(unit.unit_id)) continue;
-    seenUnitIds.add(unit.unit_id);
-
-    const heroData = Object.values(heroesData.heroes).find(h => h.id === unit.unit_id);
-    if (!heroData) continue;
-
-    for (const kw of heroData.keywords || []) {
-      synergyCounts.set(kw, (synergyCounts.get(kw) || 0) + 1);
-    }
+export function getSynergyScore(count: number, thresholds: number[]): number {
+  let activatedTierIndex = -1;
+  for (let i = 0; i < thresholds.length; i++) {
+    const t = thresholds[i];
+    if (t !== undefined && count >= t) activatedTierIndex = i;
   }
+  if (activatedTierIndex < 0) return 0;
+  const thresholdValue = thresholds[activatedTierIndex] ?? 0;
+  return thresholdValue * Math.pow(TIER_MULTIPLIER, activatedTierIndex);
+}
 
-  // Calculate current synergy levels
-  const synergyLevels = new Map<number, number>();
-  for (const [kw, count] of synergyCounts) {
+function calculateTotalSynergyScore(counts: Map<number, number>): number {
+  let total = 0;
+  for (const [kw, count] of counts) {
     const thresholds = SYNERGY_THRESHOLDS[kw];
-    if (thresholds) {
-      synergyLevels.set(kw, getSynergyLevel(count, thresholds));
+    if (thresholds) total += getSynergyScore(count, thresholds);
+  }
+  return total;
+}
+
+function computeSynergyGain(
+  heroKeywords: number[],
+  currentCounts: Map<number, number>
+): number {
+  const before = calculateTotalSynergyScore(currentCounts);
+  for (const kw of heroKeywords) {
+    currentCounts.set(kw, (currentCounts.get(kw) || 0) + 1);
+  }
+  const after = calculateTotalSynergyScore(currentCounts);
+  for (const kw of heroKeywords) {
+    const v = currentCounts.get(kw)!;
+    if (v <= 1) currentCounts.delete(kw);
+    else currentCounts.set(kw, v - 1);
+  }
+  return after - before;
+}
+
+// ============================================================
+// Team Stats Calculator
+// ============================================================
+
+function getHeroStat(hero: HeroData, stat: StatKey): number {
+  const ri = DEFAULT_RANK; // rank 1 = index 0
+  switch (stat) {
+    case 'health':
+      return Array.isArray(hero.health) ? (hero.health[ri] ?? hero.health[0] ?? 0) : 0;
+    case 'armor':
+      return typeof hero.armor === 'number' ? hero.armor : (hero.armor?.[ri] ?? hero.armor?.[0] ?? 0);
+    case 'magicResist':
+      return typeof hero.magicResist === 'number' ? hero.magicResist : (hero.magicResist?.[ri] ?? 0);
+    case 'damage': {
+      const minD = Array.isArray(hero.damageMin) ? (hero.damageMin[ri] ?? hero.damageMin[0] ?? 0) : 0;
+      const maxD = Array.isArray(hero.damageMax) ? (hero.damageMax[ri] ?? hero.damageMax[0] ?? 0) : 0;
+      return (minD + maxD) / 2;
     }
+    case 'attackSpeed':
+      return hero.attackRate > 0 ? 1 / hero.attackRate : 0; // attacks per second
+    case 'attackRange':
+      return hero.attackRange ?? 0;
+  }
+}
+
+export function calculateTeamStats(
+  teamUnitIds: number[],
+  heroesData: HeroesData
+): TeamStats {
+  const stats: TeamStats = { health: 0, armor: 0, magicResist: 0, damage: 0, attackSpeed: 0, attackRange: 0 };
+  let count = 0;
+
+  for (const uid of teamUnitIds) {
+    const hero = Object.values(heroesData.heroes).find(h => h.id === uid);
+    if (!hero) continue;
+    count++;
+    stats.health += getHeroStat(hero, 'health');
+    stats.armor += getHeroStat(hero, 'armor');
+    stats.magicResist += getHeroStat(hero, 'magicResist');
+    stats.damage += getHeroStat(hero, 'damage');
+    stats.attackSpeed += getHeroStat(hero, 'attackSpeed');
+    stats.attackRange += getHeroStat(hero, 'attackRange');
   }
 
+  // Average for per-unit stats
+  if (count > 0) {
+    stats.armor /= count;
+    stats.magicResist /= count;
+    stats.attackSpeed /= count;
+    stats.attackRange /= count;
+  }
+
+  return stats;
+}
+
+/**
+ * Calculate the global average stat per hero across the entire pool.
+ * Used for dynamic normalization of stat bars and scoring.
+ */
+export function calculateAverageHeroStats(heroesData: HeroesData): TeamStats {
+  const totals: TeamStats = { health: 0, armor: 0, magicResist: 0, damage: 0, attackSpeed: 0, attackRange: 0 };
+  const heroes = Object.values(heroesData.heroes);
+  if (heroes.length === 0) return totals;
+
+  for (const hero of heroes) {
+    totals.health += getHeroStat(hero, 'health');
+    totals.armor += getHeroStat(hero, 'armor');
+    totals.magicResist += getHeroStat(hero, 'magicResist');
+    totals.damage += getHeroStat(hero, 'damage');
+    totals.attackSpeed += getHeroStat(hero, 'attackSpeed');
+    totals.attackRange += getHeroStat(hero, 'attackRange');
+  }
+
+  const n = heroes.length;
   return {
-    units,
-    level: myPlayer.level,
-    boardUnitLimit: myPlayer.board_unit_limit,
-    synergyCounts,
-    synergyLevels,
+    health: totals.health / n,
+    armor: totals.armor / n,
+    magicResist: totals.magicResist / n,
+    damage: totals.damage / n,
+    attackSpeed: totals.attackSpeed / n,
+    attackRange: totals.attackRange / n,
   };
 }
 
-// ============================================================
-// Core Scoring Algorithm
-// ============================================================
-
 /**
- * Calculate synergy gain when adding a hero to the current team.
- * Returns { score, newSynergies, upgradedSynergies }.
+ * Calculate the best possible team stats: for each stat, pick the top 10 heroes.
+ * Sum stats (health, damage) use the sum of top 10; average stats use the average.
+ * This defines the theoretical maximum for bar normalization.
  */
-function calculateSynergyGain(
-  heroKeywords: number[],
-  currentCounts: Map<number, number>,
-): { synergyGain: number; newSynergies: SynergyDelta[]; upgradedSynergies: SynergyDelta[] } {
-  const newSynergies: SynergyDelta[] = [];
-  const upgradedSynergies: SynergyDelta[] = [];
-  let synergyGain = 0;
+export function calculateBestTeamStats(heroesData: HeroesData): TeamStats {
+  const heroes = Object.values(heroesData.heroes);
+  const statKeys: StatKey[] = ['health', 'armor', 'magicResist', 'damage', 'attackSpeed', 'attackRange'];
+  const sumStats: Set<StatKey> = new Set(['health', 'damage']); // sum for totals
+  const result: TeamStats = { health: 0, armor: 0, magicResist: 0, damage: 0, attackSpeed: 0, attackRange: 0 };
 
-  for (const kw of heroKeywords) {
-    const thresholds = SYNERGY_THRESHOLDS[kw];
-    if (!thresholds) continue;
-
-    const currentCount = currentCounts.get(kw) || 0;
-    const newCount = currentCount + 1;
-    const currentLevel = getSynergyLevel(currentCount, thresholds);
-    const newLevel = getSynergyLevel(newCount, thresholds);
-    const name = getSynergyNameByKeyword(kw) || 'Unknown';
-
-    const delta: SynergyDelta = {
-      keyword: kw,
-      name,
-      currentCount,
-      newCount,
-      currentLevel,
-      newLevel,
-      isNewActivation: currentLevel === 0 && newLevel > 0,
-      isUpgrade: newLevel > currentLevel && currentLevel > 0,
-    };
-
-    if (delta.isNewActivation) {
-      synergyGain += 3;
-      newSynergies.push(delta);
-    } else if (delta.isUpgrade) {
-      synergyGain += 3;
-      upgradedSynergies.push(delta);
-    } else if (currentCount > 0) {
-      // Contributing to a synergy but not reaching a new threshold
-      synergyGain += 1;
+  for (const stat of statKeys) {
+    const values = heroes.map(h => getHeroStat(h, stat)).sort((a, b) => b - a);
+    const top10 = values.slice(0, 10);
+    if (sumStats.has(stat)) {
+      result[stat] = top10.reduce((s, v) => s + v, 0);
+    } else {
+      result[stat] = top10.length > 0 ? top10.reduce((s, v) => s + v, 0) / top10.length : 0;
     }
   }
-
-  return { synergyGain, newSynergies, upgradedSynergies };
-}
-
-/**
- * Calculate the probability of rolling a specific hero in the shop.
- */
-function calculateRollProbability(
-  unitId: number,
-  tier: number,
-  level: number,
-  poolCounts: Map<number, PoolCount>,
-  heroesData: HeroesData
-): number {
-  const tierKey = `tier${tier}` as keyof (typeof shopOdds)[keyof typeof shopOdds];
-  const levelKey = String(Math.min(10, Math.max(1, level))) as keyof typeof shopOdds;
-  const tierProb = shopOdds[levelKey]?.[tierKey] ?? 0;
-
-  if (tierProb === 0) return 0;
-
-  const poolCount = poolCounts.get(unitId);
-  const remaining = poolCount?.remaining ?? 0;
-  if (remaining <= 0) return 0;
-
-  // Total remaining copies in this tier across all heroes
-  let totalInTier = 0;
-  for (const [, h] of Object.entries(heroesData.heroes)) {
-    if (h.draftTier === tier) {
-      totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
-    }
-  }
-  if (totalInTier <= 0) return 0;
-
-  // Probability per slot, then 5 independent slots
-  const pOneSlot = tierProb * (remaining / totalInTier);
-  return 1 - Math.pow(1 - pOneSlot, 5);
-}
-
-/**
- * Generate hero recommendations for the current team state.
- * Returns top N recommendations sorted by score descending.
- */
-export function generateRecommendations(
-  teamState: CurrentTeamState,
-  poolCounts: Map<number, PoolCount>,
-  heroesData: HeroesData,
-  topN: number = 10
-): HeroRecommendation[] {
-  const ownedUnitIds = new Set(teamState.units.map(u => u.unitId));
-  const candidates: HeroRecommendation[] = [];
-
-  for (const [heroKey, heroData] of Object.entries(heroesData.heroes)) {
-    // Skip heroes already owned
-    if (ownedUnitIds.has(heroData.id)) continue;
-
-    // Skip heroes with 0 remaining in pool
-    const pool = poolCounts.get(heroData.id);
-    if (!pool || pool.remaining <= 0) continue;
-
-    const tier = heroData.draftTier;
-    const keywords = heroData.keywords || [];
-
-    // Calculate synergy gain
-    const { synergyGain, newSynergies, upgradedSynergies } =
-      calculateSynergyGain(keywords, teamState.synergyCounts);
-
-    // Skip heroes that add no synergy value at all
-    if (synergyGain === 0) continue;
-
-    // Availability: remaining / total
-    const availability = pool.total > 0 ? pool.remaining / pool.total : 0;
-
-    // Roll probability based on player level
-    const rollProbability = calculateRollProbability(
-      heroData.id, tier, teamState.level, poolCounts, heroesData
-    );
-
-    // Skip heroes that cannot appear at current level
-    if (rollProbability === 0) continue;
-
-    // Composite score
-    const score = synergyGain * availability * rollProbability;
-
-    // Resolve display name
-    const displayName = heroData.displayName?.replace('#dac_hero_name_', '') || heroKey;
-
-    candidates.push({
-      unitId: heroData.id,
-      heroName: displayName,
-      tier,
-      keywords,
-      score,
-      synergyGain,
-      availability,
-      rollProbability,
-      newSynergies,
-      upgradedSynergies,
-    });
-  }
-
-  // Sort by score descending
-  candidates.sort((a, b) => b.score - a.score);
-
-  return candidates.slice(0, topN);
-}
-
-/**
- * Get all active synergies for display, with their current level info.
- */
-export function getActiveSynergies(
-  teamState: CurrentTeamState
-): { keyword: number; name: string; count: number; level: number; thresholds: number[] }[] {
-  const result: { keyword: number; name: string; count: number; level: number; thresholds: number[] }[] = [];
-
-  for (const [kw, count] of teamState.synergyCounts) {
-    const thresholds = SYNERGY_THRESHOLDS[kw];
-    if (!thresholds) continue;
-    const level = teamState.synergyLevels.get(kw) || 0;
-    const name = getSynergyNameByKeyword(kw) || 'Unknown';
-    result.push({ keyword: kw, name, count, level, thresholds });
-  }
-
-  // Sort: active first (by level desc), then by count desc
-  result.sort((a, b) => {
-    if (a.level !== b.level) return b.level - a.level;
-    return b.count - a.count;
-  });
 
   return result;
 }
+
+/**
+ * Compute a stat-priority bonus for the scoring function.
+ * Normalizes each stat relative to the global hero average × 10 (team size).
+ */
+export function computeStatBonus(
+  teamIds: number[],
+  heroesData: HeroesData,
+  priorities: StatPriorities
+): number {
+  const stats = calculateTeamStats(teamIds, heroesData);
+  const avgPerHero = calculateAverageHeroStats(heroesData);
+  // Normalization = 10 heroes at the global average
+  const norms: Record<StatKey, number> = {
+    health: avgPerHero.health * 10,           // total health (sum)
+    armor: avgPerHero.armor,                  // average per hero
+    magicResist: avgPerHero.magicResist || 1,  // average per hero (avoid /0)
+    damage: avgPerHero.damage * 10,           // total damage (sum)
+    attackSpeed: avgPerHero.attackSpeed,       // average per hero
+    attackRange: avgPerHero.attackRange || 1,  // average per hero
+  };
+
+  let bonus = 0;
+  for (const key of Object.keys(priorities) as StatKey[]) {
+    const p = priorities[key];
+    if (p === 0) continue;
+    const normalized = stats[key] / norms[key];
+    bonus += p * normalized;
+  }
+  return bonus;
+}
+
+// ============================================================
+// Core: Build Full Team (greedy seed)
+// ============================================================
+
+export function buildFullTeam(
+  players: PlayerState[],
+  privatePlayer: PrivatePlayerState | null,
+  heroesData: HeroesData | null,
+  poolCounts: Map<number, PoolCount>,
+  pins: PinState
+): FullTeamRecommendation | null {
+  if (!heroesData?.heroes || !privatePlayer || players.length === 0) return null;
+
+  const myPlayer = players.find(p => p.player_slot === privatePlayer.player_slot);
+  if (!myPlayer) return null;
+
+  const ownedUnitIds = new Set<number>();
+  for (const u of myPlayer.units || []) ownedUnitIds.add(u.unit_id);
+
+  const heroLookup = new Map<number, {
+    unitId: number; heroName: string; tier: number; keywords: number[];
+  }>();
+  for (const [heroKey, hd] of Object.entries(heroesData.heroes)) {
+    const name = hd.displayName?.replace('#dac_hero_name_', '') || heroKey;
+    heroLookup.set(hd.id, { unitId: hd.id, heroName: name, tier: hd.draftTier, keywords: hd.keywords || [] });
+  }
+
+  const teamUnitIds: number[] = [];
+  const synergyCounts = new Map<number, number>();
+
+  const addToTeam = (unitId: number) => {
+    const hero = heroLookup.get(unitId);
+    if (!hero) return;
+    teamUnitIds.push(unitId);
+    for (const kw of hero.keywords) synergyCounts.set(kw, (synergyCounts.get(kw) || 0) + 1);
+  };
+
+  for (const uid of ownedUnitIds) {
+    if (teamUnitIds.length >= MAX_TEAM_SIZE) break;
+    addToTeam(uid);
+  }
+  for (const uid of pins.pinnedHeroes) {
+    if (teamUnitIds.length >= MAX_TEAM_SIZE) break;
+    if (teamUnitIds.includes(uid)) continue;
+    const pool = poolCounts.get(uid);
+    if (!pool || pool.remaining <= 0) continue;
+    addToTeam(uid);
+  }
+
+  const teamSet = new Set(teamUnitIds);
+  while (teamUnitIds.length < MAX_TEAM_SIZE) {
+    let bestId = -1;
+    let bestScore = -Infinity;
+    for (const [uid, hero] of heroLookup) {
+      if (teamSet.has(uid)) continue;
+      const pool = poolCounts.get(uid);
+      if (!pool || pool.remaining <= 0) continue;
+      const availability = pool.total > 0 ? pool.remaining / pool.total : 0;
+      const synergyGain = computeSynergyGain(hero.keywords, synergyCounts);
+      let pinBonus = 1;
+      if (pins.pinnedSynergies.size > 0) {
+        for (const kw of hero.keywords) {
+          if (pins.pinnedSynergies.has(kw)) { pinBonus = 2; break; }
+        }
+      }
+      const score = synergyGain * availability * pinBonus;
+      if (score > bestScore) { bestScore = score; bestId = uid; }
+    }
+    if (bestId === -1) break;
+    addToTeam(bestId);
+    teamSet.add(bestId);
+  }
+
+  return buildRecommendation(teamUnitIds, heroLookup, poolCounts, heroesData, ownedUnitIds, pins, 0);
+}
+
+// ============================================================
+// Build recommendation object from team IDs
+// ============================================================
+
+export function buildRecommendation(
+  teamIds: number[],
+  heroLookup: Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>,
+  poolCounts: Map<number, PoolCount>,
+  heroesData: HeroesData,
+  ownedIds: Set<number>,
+  pins: PinState,
+  iterations: number,
+): FullTeamRecommendation {
+  const members: TeamMember[] = teamIds.map(uid => {
+    const hero = heroLookup.get(uid)!;
+    const pool = poolCounts.get(uid);
+    return {
+      unitId: uid,
+      heroName: hero.heroName,
+      tier: hero.tier,
+      keywords: hero.keywords,
+      isOwned: ownedIds.has(uid),
+      isPinned: pins.pinnedHeroes.has(uid),
+      availability: ownedIds.has(uid) ? 1 : (pool && pool.total > 0 ? pool.remaining / pool.total : 0),
+    };
+  });
+
+  const synCounts = new Map<number, number>();
+  const seen = new Set<number>();
+  for (const uid of teamIds) {
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    const hero = heroLookup.get(uid);
+    if (!hero) continue;
+    for (const kw of hero.keywords) synCounts.set(kw, (synCounts.get(kw) || 0) + 1);
+  }
+
+  const synergies: SynergyInfo[] = [];
+  for (const [kw, count] of synCounts) {
+    const th = SYNERGY_THRESHOLDS[kw];
+    if (!th) continue;
+    const level = getSynergyLevel(count, th);
+    synergies.push({ keyword: kw, name: getSynergyNameByKeyword(kw) || 'Unknown', count, level, thresholds: th, isActive: level > 0 });
+  }
+  synergies.sort((a, b) => {
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    return b.level - a.level || b.count - a.count;
+  });
+
+  // All heroes need rolling — owned heroes need copies for upgrades (2★/3★)
+  const allLevels: OptimalLevelInfo[] = [];
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    const levelKey = String(lvl) as keyof typeof shopOdds;
+    const odds = shopOdds[levelKey];
+    if (!odds) continue;
+    let teamRollScore = 0;
+    const tierMap = new Map<number, { odds: number; heroCount: number }>();
+    for (const hero of members) {
+      const tierKey = `tier${hero.tier}` as keyof typeof odds;
+      const tierProb = odds[tierKey] ?? 0;
+      if (tierProb === 0) continue;
+      const pool = poolCounts.get(hero.unitId);
+      const remaining = pool?.remaining ?? 0;
+      if (remaining <= 0) continue;
+      let totalInTier = 0;
+      for (const [, h] of Object.entries(heroesData.heroes)) {
+        if (h.draftTier === hero.tier) totalInTier += poolCounts.get(h.id)?.remaining ?? 0;
+      }
+      if (totalInTier <= 0) continue;
+      const pOneSlot = tierProb * (remaining / totalInTier);
+      teamRollScore += 1 - Math.pow(1 - pOneSlot, 5);
+      const existing = tierMap.get(hero.tier);
+      if (existing) existing.heroCount++;
+      else tierMap.set(hero.tier, { odds: tierProb, heroCount: 1 });
+    }
+    allLevels.push({
+      level: lvl, teamRollScore,
+      tierBreakdown: Array.from(tierMap.entries()).map(([tier, d]) => ({ tier, odds: d.odds, heroCount: d.heroCount })).sort((a, b) => a.tier - b.tier),
+    });
+  }
+
+  const optimalLevel = allLevels.length > 0
+    ? allLevels.reduce((best, cur) => cur.teamRollScore > best.teamRollScore ? cur : best)
+    : { level: 1, teamRollScore: 0, tierBreakdown: [] };
+
+  let totalSynergyScore = 0;
+  for (const [kw, count] of synCounts) {
+    const th = SYNERGY_THRESHOLDS[kw];
+    if (th) totalSynergyScore += getSynergyScore(count, th);
+  }
+
+  const teamStats = calculateTeamStats(teamIds, heroesData);
+
+  return { members, synergies, optimalLevel, allLevels, totalSynergyScore, teamStats, iterations };
+}
+
+// ============================================================
+// Synergy scoring (used by explorer)
+// ============================================================
+
+export function scoreTeamSynergy(
+  teamIds: number[],
+  heroLookup: Map<number, { keywords: number[] }>,
+): number {
+  const counts = new Map<number, number>();
+  const seen = new Set<number>();
+  for (const uid of teamIds) {
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    const hero = heroLookup.get(uid);
+    if (!hero) continue;
+    for (const kw of hero.keywords) counts.set(kw, (counts.get(kw) || 0) + 1);
+  }
+  let total = 0;
+  for (const [kw, count] of counts) {
+    const th = SYNERGY_THRESHOLDS[kw];
+    if (th) total += getSynergyScore(count, th);
+  }
+  return total;
+}
+
+// ============================================================
+// Get all available synergies for UI
+// ============================================================
+
+export function getAllSynergies(): { keyword: number; name: string }[] {
+  return Object.entries(SYNERGY_THRESHOLDS)
+    .map(([kwStr]) => {
+      const kw = Number(kwStr);
+      return { keyword: kw, name: getSynergyNameByKeyword(kw) || 'Unknown' };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const DEFAULT_PRIORITIES: StatPriorities = {
+  health: 0, armor: 0, magicResist: 0, damage: 0, attackSpeed: 0, attackRange: 0,
+};
