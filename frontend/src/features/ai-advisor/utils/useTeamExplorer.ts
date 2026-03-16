@@ -76,6 +76,7 @@ export function useTeamExplorer(
   const heroLookup = useRef(new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>());
   const ownedIds = useRef(new Set<number>());
   const ownedCopiesRef = useRef(new Map<number, number>());
+  const playerLevelRef = useRef(1);
   const lockedIndices = useRef(new Set<number>());
   const candidateIds = useRef<number[]>([]);
 
@@ -85,6 +86,7 @@ export function useTeamExplorer(
 
     const myPlayer = pl.find(p => p.player_slot === pp.player_slot);
     if (!myPlayer) return;
+    playerLevelRef.current = myPlayer.level ?? 1;
 
     const lookup = new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>();
     for (const [key, h] of Object.entries(hd.heroes)) {
@@ -151,7 +153,7 @@ export function useTeamExplorer(
         if (!pool || pool.remaining <= 0) continue;
         // Evaluate: what's the team score if we add this hero?
         const candidateTeam = [...teamIds, uid];
-        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies) : 0;
+        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, playerLevelRef.current) : 0;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
@@ -168,7 +170,7 @@ export function useTeamExplorer(
     candidateIds.current = cands;
 
     // Score with the new power-based scoring
-    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies) : 0;
+    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, playerLevelRef.current) : 0;
     stateRef.current = {
       bestTeam: [...teamIds], bestScore: score,
       currentTeam: [...teamIds], currentScore: score,
@@ -196,7 +198,7 @@ export function useTeamExplorer(
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current) : 0;
+        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current) : 0;
         const delta = newScore - state.currentScore;
 
         if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {

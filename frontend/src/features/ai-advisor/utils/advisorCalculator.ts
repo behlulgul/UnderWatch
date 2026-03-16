@@ -386,6 +386,7 @@ export function scoreTeamWithPower(
   poolCounts: Map<number, PoolCount>,
   priorities: StatPriorities,
   ownedCopies: Map<number, number> = new Map(),
+  minLevel: number = 1,
 ): number {
   const avgStats = calculateAverageHeroStats(heroesData);
   const heroes = Object.values(heroesData.heroes);
@@ -408,10 +409,10 @@ export function scoreTeamWithPower(
     .map(uid => ({ uid, hero: heroes.find(h => h.id === uid) }))
     .filter((t): t is { uid: number; hero: HeroData } => t.hero != null);
 
-  // --- DYNAMIC OPTIMAL LEVEL ---
-  let bestLevel = 5;
+  // --- DYNAMIC OPTIMAL LEVEL (floor = player's current level) ---
+  let bestLevel = Math.max(minLevel, 1);
   let bestRollScore = -1;
-  for (let lvl = 1; lvl <= 10; lvl++) {
+  for (let lvl = Math.max(minLevel, 1); lvl <= 10; lvl++) {
     const lk = String(lvl) as keyof typeof shopOdds;
     const lvlOdds = shopOdds[lk];
     if (!lvlOdds) continue;
