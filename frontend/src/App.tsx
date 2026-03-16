@@ -16,6 +16,7 @@ import { BuildCreatorPage } from './pages/BuildCreatorPage';
 import { HeroesPage, HeroDetailPage } from './features/heroes';
 import { ItemsPage } from './features/items';
 import { ItemDetailPage } from './features/items/components/ItemDetail';
+import { AiAdvisorPage } from './features/ai-advisor';
 
 function AppContent() {
   useEffect(() => {
@@ -45,6 +46,7 @@ function AppContent() {
         <Route path="/heroes/:heroId" element={<HeroDetailPage />} />
         <Route path="/items" element={<ItemsPage />} />
         <Route path="/items/:itemId" element={<ItemDetailPage />} />
+        <Route path="/ai-advisor" element={<AiAdvisorPage />} />
       </Routes>
     </BrowserRouter>
   );

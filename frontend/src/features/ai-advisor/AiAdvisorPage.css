@@ -1,0 +1,493 @@
+/* AI Advisor Page Styles */
+
+.ai-advisor-page__container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg, 1.5rem);
+  padding: var(--space-lg, 1.5rem);
+  min-height: 100%;
+}
+
+.ai-advisor-page__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm, 0.5rem);
+  font-size: 1.5rem;
+  color: var(--text-primary, #e0e0e0);
+  margin: 0;
+}
+
+.ai-advisor-page__title-icon {
+  font-size: 1.8rem;
+}
+
+/* 3-Column Layout */
+.ai-advisor-page__content {
+  display: grid;
+  grid-template-columns: 260px 1fr 300px;
+  gap: var(--space-lg, 1.5rem);
+  min-height: 0;
+}
+
+/* Panels */
+.ai-advisor-page__panel {
+  background: var(--surface-secondary, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: 12px;
+  padding: var(--space-md, 1rem);
+  overflow-y: auto;
+  max-height: calc(100vh - 140px);
+}
+
+.ai-advisor-page__panel--left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__panel--center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__panel--right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 1rem);
+}
+
+/* Sections */
+.ai-advisor-page__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs, 0.375rem);
+}
+
+.ai-advisor-page__section-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary, #aaa);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm, 0.5rem);
+}
+
+.ai-advisor-page__section-subtitle {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-tertiary, #777);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Team Info */
+.ai-advisor-page__team-info {
+  display: flex;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.05));
+  border-radius: 8px;
+  flex: 1;
+}
+
+.ai-advisor-page__stat-label {
+  font-size: 0.65rem;
+  color: var(--text-tertiary, #777);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ai-advisor-page__stat-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary, #e0e0e0);
+}
+
+.ai-advisor-page__team-units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Synergies */
+.ai-advisor-page__synergies {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ai-advisor-page__synergy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs, 0.375rem);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--text-tertiary, #888);
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.02));
+  transition: background 0.15s;
+}
+
+.ai-advisor-page__synergy--active {
+  background: rgba(78, 192, 78, 0.1);
+  color: var(--text-primary, #e0e0e0);
+  border-left: 3px solid #4ec04e;
+}
+
+.ai-advisor-page__synergy-name {
+  flex: 1;
+  font-weight: 500;
+}
+
+.ai-advisor-page__synergy-count {
+  font-weight: 700;
+  color: var(--text-secondary, #aaa);
+}
+
+.ai-advisor-page__synergy-thresholds {
+  font-weight: 400;
+  color: var(--text-tertiary, #666);
+  font-size: 0.65rem;
+}
+
+.ai-advisor-page__synergy-badge {
+  background: #4ec04e;
+  color: #111;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+
+/* Roll Odds */
+.ai-advisor-page__odds {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-advisor-page__odd-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.ai-advisor-page__odd-tier {
+  font-weight: 700;
+  width: 28px;
+  text-align: center;
+}
+
+.ai-advisor-page__odd-bar-bg {
+  flex: 1;
+  height: 8px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.05));
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ai-advisor-page__odd-bar {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+  opacity: 0.85;
+}
+
+.ai-advisor-page__odd-value {
+  width: 32px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--text-secondary, #aaa);
+}
+
+/* Recommendation Cards */
+.ai-advisor-page__recommendations {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-advisor-page__rec-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm, 0.5rem);
+  padding: 10px 12px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.03));
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+}
+
+.ai-advisor-page__rec-card:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.ai-advisor-page__rec-card--selected {
+  border-color: rgba(91, 155, 213, 0.5);
+  background: rgba(91, 155, 213, 0.1);
+  box-shadow: 0 0 12px rgba(91, 155, 213, 0.15);
+}
+
+.ai-advisor-page__rec-rank {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-tertiary, #666);
+  width: 24px;
+  text-align: center;
+}
+
+.ai-advisor-page__rec-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ai-advisor-page__rec-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--text-primary, #e0e0e0);
+  text-transform: capitalize;
+}
+
+.ai-advisor-page__rec-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ai-advisor-page__rec-tier {
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.ai-advisor-page__rec-badge {
+  font-size: 0.6rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.ai-advisor-page__rec-badge--new {
+  background: rgba(78, 192, 78, 0.2);
+  color: #4ec04e;
+}
+
+.ai-advisor-page__rec-badge--upgrade {
+  background: rgba(91, 155, 213, 0.2);
+  color: #5b9bd5;
+}
+
+.ai-advisor-page__rec-scores {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 70px;
+}
+
+.ai-advisor-page__rec-score-main {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary, #e0e0e0);
+  line-height: 1;
+}
+
+.ai-advisor-page__rec-score-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+
+.ai-advisor-page__rec-score-detail span {
+  font-size: 0.6rem;
+  color: var(--text-tertiary, #666);
+}
+
+/* What-If Preview */
+.ai-advisor-page__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__preview-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm, 0.5rem);
+}
+
+.ai-advisor-page__preview-name {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-advisor-page__preview-hero-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary, #e0e0e0);
+  text-transform: capitalize;
+}
+
+.ai-advisor-page__preview-tier {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ai-advisor-page__preview-synergies,
+.ai-advisor-page__preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs, 0.375rem);
+}
+
+.ai-advisor-page__preview-subtitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary, #aaa);
+  margin: 0;
+  padding-top: var(--space-xs, 0.375rem);
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+}
+
+.ai-advisor-page__preview-subtitle--new {
+  color: #4ec04e;
+}
+
+.ai-advisor-page__preview-subtitle--upgrade {
+  color: #5b9bd5;
+}
+
+.ai-advisor-page__preview-kw-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ai-advisor-page__preview-kw {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.06));
+  border-radius: 4px;
+  color: var(--text-secondary, #aaa);
+}
+
+/* Delta rows */
+.ai-advisor-page__delta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+  background: var(--surface-tertiary, rgba(255, 255, 255, 0.03));
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+
+.ai-advisor-page__delta-name {
+  font-weight: 500;
+  color: var(--text-primary, #e0e0e0);
+}
+
+.ai-advisor-page__delta-change {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary, #aaa);
+}
+
+.ai-advisor-page__delta-badge {
+  font-size: 0.55rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.ai-advisor-page__delta-badge--new {
+  background: #4ec04e;
+  color: #111;
+}
+
+.ai-advisor-page__delta-badge--upgrade {
+  background: #5b9bd5;
+  color: #111;
+}
+
+/* Score breakdown */
+.ai-advisor-page__preview-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-advisor-page__preview-score-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-secondary, #aaa);
+  padding: 2px 0;
+}
+
+.ai-advisor-page__preview-score-val {
+  font-weight: 700;
+  color: var(--text-primary, #e0e0e0);
+}
+
+.ai-advisor-page__preview-score-row--total {
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  padding-top: 6px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.ai-advisor-page__preview-score-row--total .ai-advisor-page__preview-score-val {
+  font-size: 1rem;
+  color: #5b9bd5;
+}
+
+/* Empty hint */
+.ai-advisor-page__empty-hint {
+  font-size: 0.8rem;
+  color: var(--text-tertiary, #666);
+  text-align: center;
+  padding: var(--space-lg, 1.5rem) var(--space-md, 1rem);
+  font-style: italic;
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .ai-advisor-page__content {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-advisor-page__panel {
+    max-height: none;
+  }
+}

@@ -133,6 +133,14 @@ export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBar
           {!collapsed && <Text variant="body">Hero Pool Stats</Text>}
         </Link>
         <Link
+          to="/ai-advisor"
+          className={`navigation-bar__link ${isActive('/ai-advisor') ? 'navigation-bar__link--active' : ''}`}
+          title="AI Advisor"
+        >
+          <span className="navigation-bar__link-icon">AI</span>
+          {!collapsed && <Text variant="body">AI Advisor</Text>}
+        </Link>
+        <Link
           to="/heroes"
           className={`navigation-bar__link ${isActive('/heroes') ? 'navigation-bar__link--active' : ''}`}
           title="Heroes"

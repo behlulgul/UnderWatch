@@ -14,6 +14,7 @@ A real-time scoreboard and match tracker for Dota Underlords using the Game Stat
 - **Shop Display** - Live shop view for the private player with reroll cost and lock status
 - **Combat Results** - Combat history with per-round win/loss/draw tracking and opponent records
 - **Hero Pool Stats** - Hero pool statistics grouped by synergy with build suggestions
+- **AI Advisor** - Real-time team recommendations based on synergy gain, pool availability, and shop roll probabilities per player level
 - **Build Creator** - Create, save, and manage board compositions with synergy calculations and database persistence
 - **Heroes Browser** - Full hero catalog with tier/synergy/rank filters, grid and table views, and detail pages with abilities and stats
 - **Items Browser** - Full item catalog with tier/type filters and detail pages with descriptions
