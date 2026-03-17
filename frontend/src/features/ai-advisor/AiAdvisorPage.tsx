@@ -191,120 +191,78 @@ export const AiAdvisorPage = () => {
               {/* CENTER: Full Team + Stats Bars */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
 
-                {/* Current Shop */}
-                {privatePlayer?.shop_units && privatePlayer.shop_units.length > 0 && (() => {
-                  // Detect bench full: board_unit_limit + 8 bench slots
-                  const me = players?.find(p => p.player_slot === privatePlayer.player_slot);
-                  const totalCapacity = (me?.board_unit_limit ?? 3) + 8;
-                  // Only count real heroes (exclude underlords/items = units without keywords in heroesData)
-                  const realUnits = me?.units?.filter(u => {
-                    const hd = heroesData?.heroes ? Object.values(heroesData.heroes).find(h => h.id === u.unit_id) : null;
-                    return hd && hd.keywords?.length && hd.id < 1000;
-                  }) ?? [];
-                  const isBenchFull = realUnits.length >= totalCapacity;
-
-                  const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
-                  const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
-
-                  // When bench is full, determine which kind of sell candidates exist:
-                  // - "hasNowSellable": any owned unit NOT in NOW rec → can be sold for a NOW buy
-                  // - "hasEndSellable": any owned unit NOT in END rec → can be sold for an END buy
-                  const hasNowSellable = realUnits.some(u => !nowIds.has(u.unit_id));
-                  const hasEndSellable = realUnits.some(u => !endIds.has(u.unit_id));
-
-                  return (
-                    <>
-                      <h2 className="ai-advisor-page__section-title">
-                        🛒 Current Shop
-                        {isBenchFull && <span className="ai-advisor-page__bench-full-badge">⚠️ BENCH FULL</span>}
-                      </h2>
-                      <div className="ai-advisor-page__shop-row">
-                        {(() => {
-                          // When bench is full (replacement mode), find the single best buy
-                          // so we only recommend one swap at a time.
-                          let bestSwapIdx = -1;
-                          if (isBenchFull) {
-                            let bestPriority = -1;
-                            privatePlayer.shop_units.forEach((su, idx) => {
-                              if (su.will_combine_two_stars || su.will_combine_three_stars) return; // upgrades always shown
-                              const isNow = nowRec?.members.some(m => m.unitId === su.unit_id) ?? false;
-                              const isEnd = endRec?.members.some(m => m.unitId === su.unit_id) ?? false;
-                              if (!isNow && !isEnd) return;
-                              // Priority: BOTH(3) > NOW(2) > END(1)
-                              const p = (isNow && isEnd) ? 3 : isNow ? 2 : 1;
-                              if (p > bestPriority) { bestPriority = p; bestSwapIdx = idx; }
-                            });
-                          }
-
-                          return privatePlayer.shop_units.map((su, idx) => {
-                            const isUpgrade = su.will_combine_two_stars || su.will_combine_three_stars;
-                            let inNow = nowRec?.members.some(m => m.unitId === su.unit_id) ?? false;
-                            let inEnd = endRec?.members.some(m => m.unitId === su.unit_id) ?? false;
-
-                            if (isBenchFull && !isUpgrade) {
-                              // Only show the single best swap recommendation
-                              if (idx !== bestSwapIdx) {
-                                inNow = false;
-                                inEnd = false;
-                              } else {
-                                if (inNow && !hasNowSellable) inNow = false;
-                                if (inEnd && !hasEndSellable) inEnd = false;
-                              }
-                            }
-
-                            const inBoth = inNow && inEnd;
-                            const heroName = heroesData?.heroes
-                              ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
-                              : `#${su.unit_id}`;
-                            const cardClass = inBoth ? 'ai-advisor-page__shop-card--both' : inNow ? 'ai-advisor-page__shop-card--now' : inEnd ? 'ai-advisor-page__shop-card--end' : '';
-
-                            return (
-                              <div key={idx} className={`ai-advisor-page__shop-card ${cardClass}`}>
-                                <HeroPortrait unitId={su.unit_id} rank={0} heroesData={heroesData} />
-                                <span className="ai-advisor-page__shop-card-name">{heroName}</span>
-                                {su.gold_cost != null && <span className="ai-advisor-page__shop-card-cost">{su.gold_cost}g</span>}
-                                {inBoth && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--both">⭐ BOTH</span>}
-                                {!inBoth && inNow && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--now">⚡ NOW</span>}
-                                {!inBoth && inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end">🏆 END</span>}
-                              </div>
-                            );
-                          });
-                        })()}
-                      </div>
-                    </>
-                  );
-                })()}
-
-                {/* Heroes to sell */}
+                {/* Shop and Sell Recommendations */}
                 {(() => {
                   if (!players || !privatePlayer || !heroesData?.heroes) return null;
                   const me = players.find(p => p.player_slot === privatePlayer.player_slot);
                   if (!me?.units) return null;
-                  const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
-                  const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
 
-                  // Detect bench full
+                  // === SHARED CALCULATION ===
                   const totalCapacity = (me.board_unit_limit ?? 3) + 8;
+                  // Only count real heroes (exclude underlords/items = units without keywords in heroesData)
                   const realUnits = me.units.filter(u => {
                     const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
                     return hd && hd.keywords?.length && hd.id < 1000;
                   });
                   const isBenchFull = realUnits.length >= totalCapacity;
 
-                  // Count active shop buy recommendations
-                  const shopBuyCount = privatePlayer.shop_units?.filter(su =>
-                    nowRec?.members.some(m => m.unitId === su.unit_id) ||
-                    endRec?.members.some(m => m.unitId === su.unit_id)
-                  ).length ?? 0;
+                  const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
+                  const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
+
+                  const hasNowSellable = realUnits.some(u => !nowIds.has(u.unit_id));
+                  const hasEndSellable = realUnits.some(u => !endIds.has(u.unit_id));
+
+                  const shopUnits = privatePlayer.shop_units || [];
+                  const approvedShopBuys = new Map<number, { isNow: boolean, isEnd: boolean, isBoth: boolean }>();
+                  let bestSwapIdx = -1;
+
+                  if (isBenchFull && shopUnits.length > 0) {
+                    let bestPriority = -1;
+                    shopUnits.forEach((su, idx) => {
+                      if (su.will_combine_two_stars || su.will_combine_three_stars) return; // upgrades skip the filter
+                      const isNow = nowIds.has(su.unit_id);
+                      const isEnd = endIds.has(su.unit_id);
+                      if (!isNow && !isEnd) return;
+                      // Priority: BOTH(3) > NOW(2) > END(1)
+                      const p = (isNow && isEnd) ? 3 : isNow ? 2 : 1;
+                      if (p > bestPriority) { bestPriority = p; bestSwapIdx = idx; }
+                    });
+                  }
+
+                  shopUnits.forEach((su, idx) => {
+                    const isUpgrade = su.will_combine_two_stars || su.will_combine_three_stars;
+                    let isNow = nowIds.has(su.unit_id);
+                    let isEnd = endIds.has(su.unit_id);
+
+                    if (isBenchFull && !isUpgrade) {
+                      if (idx !== bestSwapIdx) {
+                        isNow = false;
+                        isEnd = false;
+                      } else {
+                        if (isNow && !hasNowSellable) isNow = false;
+                        if (isEnd && !hasEndSellable) isEnd = false;
+                      }
+                    }
+
+                    if (isNow || isEnd) {
+                      approvedShopBuys.set(su.unit_id, { isNow, isEnd, isBoth: isNow && isEnd });
+                    }
+                  });
+
+                  // Count active shop buy recommendations synced with Shop UI
+                  const shopBuyCount = Array.from(approvedShopBuys.values()).filter(s => s.isNow || s.isEnd).length;
                   const hasShopBuyRec = shopBuyCount > 0;
 
                   // Build set of unit IDs that the shop is recommending to buy
                   const shopBuyIds = new Set(
-                    privatePlayer.shop_units?.filter(su =>
-                      nowRec?.members.some(m => m.unitId === su.unit_id) ||
-                      endRec?.members.some(m => m.unitId === su.unit_id)
-                    ).map(su => su.unit_id) ?? []
+                    Array.from(approvedShopBuys.entries())
+                      .filter(([, status]) => status.isNow || status.isEnd)
+                      .map(([id]) => id)
                   );
+
+                  // Analyze what kind of buys we are recommending
+                  const hasApprovedNowBuy = Array.from(approvedShopBuys.values()).some(s => s.isNow);
+                  const hasApprovedEndBuy = Array.from(approvedShopBuys.values()).some(s => s.isEnd && !s.isNow);
 
                   const toSell = me.units.filter(u => {
                     const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
@@ -313,9 +271,14 @@ export const AiAdvisorPage = () => {
                     if (shopBuyIds.has(u.unit_id)) return false;
                     // Always sell: units not in NOW and not in END (pure junk)
                     if (!nowIds.has(u.unit_id) && !endIds.has(u.unit_id)) return true;
-                    // When bench is full + shop has buy recs: also show non-NOW units
-                    // as swap candidates (even if in END), since buying a NOW unit is worth it
-                    if (isBenchFull && hasShopBuyRec && !nowIds.has(u.unit_id)) return true;
+                    // Conditional swaps when bench is full
+                    if (isBenchFull) {
+                      // If we are recommending a NOW buy, we can sacrifice any non-NOW unit
+                      if (hasApprovedNowBuy && !nowIds.has(u.unit_id)) return true;
+                      // If we are ONLY recommending an END buy, we can sacrifice any non-END unit
+                      // (even if it's in NOW, because END priority is higher in the user's mind for this specific branch)
+                      if (hasApprovedEndBuy && !endIds.has(u.unit_id)) return true;
+                    }
                     return false;
                   }).sort((a, b) => {
                     // Sort: pure junk first, then END-only, by gold value ascending
@@ -335,24 +298,62 @@ export const AiAdvisorPage = () => {
                     toSell.push(...pureJunk, ...limitedSwaps);
                   }
 
-                  if (toSell.length === 0) return null;
                   return (
                     <>
-                      <h2 className="ai-advisor-page__section-title">🔻 Sell ({toSell.length})</h2>
-                      <div className="ai-advisor-page__shop-row">
-                        {toSell.map((u, idx) => {
-                          const heroName = Object.values(heroesData.heroes).find(h => h.id === u.unit_id)?.displayName || `#${u.unit_id}`;
-                          const inEnd = endIds.has(u.unit_id);
-                          return (
-                            <div key={idx} className={`ai-advisor-page__shop-card ai-advisor-page__shop-card--sell`}>
-                              <HeroPortrait unitId={u.unit_id} rank={u.rank ?? 1} heroesData={heroesData} />
-                              <span className="ai-advisor-page__shop-card-name">{heroName}</span>
-                              {u.gold_value != null && <span className="ai-advisor-page__shop-card-cost">{u.gold_value}g</span>}
-                              {inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end" style={{ opacity: 0.6 }}>🏆 END</span>}
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {/* Shop UI */}
+                      {shopUnits.length > 0 && (
+                        <>
+                          <h2 className="ai-advisor-page__section-title">
+                            🛒 Current Shop
+                            {isBenchFull && <span className="ai-advisor-page__bench-full-badge">⚠️ BENCH FULL</span>}
+                          </h2>
+                          <div className="ai-advisor-page__shop-row">
+                            {shopUnits.map((su, idx) => {
+                              const status = approvedShopBuys.get(su.unit_id);
+                              const isNow = status?.isNow ?? false;
+                              const isEnd = status?.isEnd ?? false;
+                              const isBoth = status?.isBoth ?? false;
+                              const cardClass = isBoth ? 'ai-advisor-page__shop-card--both' : isNow ? 'ai-advisor-page__shop-card--now' : isEnd ? 'ai-advisor-page__shop-card--end' : '';
+
+                              const heroName = heroesData?.heroes
+                                ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
+                                : `#${su.unit_id}`;
+
+                              return (
+                                <div key={idx} className={`ai-advisor-page__shop-card ${cardClass}`}>
+                                  <HeroPortrait unitId={su.unit_id} rank={0} heroesData={heroesData} />
+                                  <span className="ai-advisor-page__shop-card-name">{heroName}</span>
+                                  {su.gold_cost != null && <span className="ai-advisor-page__shop-card-cost">{su.gold_cost}g</span>}
+                                  {isBoth && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--both">⭐ BOTH</span>}
+                                  {!isBoth && isNow && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--now">⚡ NOW</span>}
+                                  {!isBoth && isEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end">🏆 END</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+
+                      {/* Sell UI */}
+                      {toSell.length > 0 && (
+                        <>
+                          <h2 className="ai-advisor-page__section-title">🔻 Sell ({toSell.length})</h2>
+                          <div className="ai-advisor-page__shop-row">
+                            {toSell.map((u, idx) => {
+                              const heroName = Object.values(heroesData.heroes).find(h => h.id === u.unit_id)?.displayName || `#${u.unit_id}`;
+                              const inEnd = endIds.has(u.unit_id);
+                              return (
+                                <div key={idx} className={`ai-advisor-page__shop-card ai-advisor-page__shop-card--sell`}>
+                                  <HeroPortrait unitId={u.unit_id} rank={u.rank ?? 1} heroesData={heroesData} />
+                                  <span className="ai-advisor-page__shop-card-name">{heroName}</span>
+                                  {u.gold_value != null && <span className="ai-advisor-page__shop-card-cost">{u.gold_value}g</span>}
+                                  {inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end" style={{ opacity: 0.6 }}>🏆 END</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
                     </>
                   );
                 })()}
