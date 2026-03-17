@@ -263,10 +263,36 @@ export const AiAdvisorPage = () => {
                   if (!me?.units) return null;
                   const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
                   const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
+
+                  // Detect bench full
+                  const totalCapacity = (me.board_unit_limit ?? 3) + 8;
+                  const realUnits = me.units.filter(u => {
+                    const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
+                    return hd && hd.keywords?.length && hd.id < 1000;
+                  });
+                  const isBenchFull = realUnits.length >= totalCapacity;
+
+                  // Has active shop buy recommendations?
+                  const hasShopBuyRec = privatePlayer.shop_units?.some(su =>
+                    nowRec?.members.some(m => m.unitId === su.unit_id) ||
+                    endRec?.members.some(m => m.unitId === su.unit_id)
+                  ) ?? false;
+
                   const toSell = me.units.filter(u => {
                     const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
                     if (!hd || !hd.keywords?.length || hd.id >= 1000) return false;
-                    return !nowIds.has(u.unit_id) && !endIds.has(u.unit_id);
+                    // Always sell: units not in NOW and not in END (pure junk)
+                    if (!nowIds.has(u.unit_id) && !endIds.has(u.unit_id)) return true;
+                    // When bench is full + shop has buy recs: also show non-NOW units
+                    // as swap candidates (even if in END), since buying a NOW unit is worth it
+                    if (isBenchFull && hasShopBuyRec && !nowIds.has(u.unit_id)) return true;
+                    return false;
+                  }).sort((a, b) => {
+                    // Sort: pure junk first, then END-only, by gold value ascending
+                    const aInEnd = endIds.has(a.unit_id) ? 1 : 0;
+                    const bInEnd = endIds.has(b.unit_id) ? 1 : 0;
+                    if (aInEnd !== bInEnd) return aInEnd - bInEnd;
+                    return (a.gold_value ?? 1) - (b.gold_value ?? 1);
                   });
                   if (toSell.length === 0) return null;
                   return (
@@ -275,11 +301,13 @@ export const AiAdvisorPage = () => {
                       <div className="ai-advisor-page__shop-row">
                         {toSell.map((u, idx) => {
                           const heroName = Object.values(heroesData.heroes).find(h => h.id === u.unit_id)?.displayName || `#${u.unit_id}`;
+                          const inEnd = endIds.has(u.unit_id);
                           return (
-                            <div key={idx} className="ai-advisor-page__shop-card ai-advisor-page__shop-card--sell">
+                            <div key={idx} className={`ai-advisor-page__shop-card ai-advisor-page__shop-card--sell`}>
                               <HeroPortrait unitId={u.unit_id} rank={u.rank ?? 1} heroesData={heroesData} />
                               <span className="ai-advisor-page__shop-card-name">{heroName}</span>
                               {u.gold_value != null && <span className="ai-advisor-page__shop-card-cost">{u.gold_value}g</span>}
+                              {inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end" style={{ opacity: 0.6 }}>🏆 END</span>}
                             </div>
                           );
                         })}
