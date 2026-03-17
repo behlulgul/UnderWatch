@@ -77,10 +77,14 @@ export function useTeamExplorer(
   const heroLookup = useRef(new Map<number, { unitId: number; heroName: string; tier: number; keywords: number[] }>());
   const ownedIds = useRef(new Set<number>());
   const ownedCopiesRef = useRef(new Map<number, number>());
+  const ownedRanksRef = useRef(new Map<number, number>());
   const playerLevelRef = useRef(1);
   const lockedIndices = useRef(new Set<number>());
   const candidateIds = useRef<number[]>([]);
   const rollBudgetRef = useRef(30);
+  const boardIdsRef = useRef(new Set<number>());
+  const shopIdsRef = useRef(new Set<number>());
+  const isNowModeRef = useRef(false);
 
   const resetSeed = useCallback(() => {
     const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr, teamSize: ts } = inputsRef.current;
@@ -90,6 +94,7 @@ export function useTeamExplorer(
     if (!myPlayer) return;
     playerLevelRef.current = myPlayer.level ?? 1;
     const isNowMode = ts < ENDGAME_TEAM_SIZE;
+    isNowModeRef.current = isNowMode;
     const effectiveMinLevel = isNowMode ? playerLevelRef.current : playerLevelRef.current;
 
     // --- ROLL BUDGET ---
@@ -128,56 +133,102 @@ export function useTeamExplorer(
     }
     heroLookup.current = lookup;
 
-    // Build owned set AND copies map (rank → copies: 1★=1, 2★=3, 3★=9)
+    // Build owned set, copies map AND ranks map
     // Only include owned heroes that exist in the lookup (skip wraiths/contraptions)
     const owned = new Set<number>();
     const copies = new Map<number, number>();
+    const ranks = new Map<number, number>(); // unit_id → max rank (1/2/3)
     for (const u of myPlayer.units || []) {
       if (!lookup.has(u.unit_id)) continue; // skip non-hero units
       owned.add(u.unit_id);
       const rank = u.rank ?? 1;
       const unitCopies = Math.pow(3, rank - 1); // 1★=1, 2★=3, 3★=9
       copies.set(u.unit_id, (copies.get(u.unit_id) ?? 0) + unitCopies);
+      ranks.set(u.unit_id, Math.max(ranks.get(u.unit_id) ?? 0, rank));
     }
     ownedIds.current = owned;
     ownedCopiesRef.current = copies;
+    ownedRanksRef.current = ranks;
 
-    // Greedy seed — owned heroes start in team but are NOT locked (can be swapped out)
+    // Build board & shop ID sets
+    const boardSet = new Set<number>();
+    const shopSet = new Set<number>();
+    for (const u of myPlayer.units || []) {
+      if (!lookup.has(u.unit_id)) continue;
+      if (u.position.y >= 0) boardSet.add(u.unit_id); // y >= 0 = on the board
+    }
+    if (pp?.shop_units) {
+      for (const su of pp.shop_units) {
+        if (lookup.has(su.unit_id)) shopSet.add(su.unit_id);
+      }
+    }
+    boardIdsRef.current = boardSet;
+    shopIdsRef.current = shopSet;
+
+    // --- WARM START: reuse previous best team if available ---
+    // Most state changes (buy/sell/shop refresh) only affect 1-2 units,
+    // so the previous best team is likely still close to optimal.
+    const prevBest = stateRef.current?.bestTeam;
+    const validCandidateSet = new Set(isNowMode
+      ? [...owned, ...Array.from(shopSet).filter(id => !owned.has(id))]
+      : Array.from(lookup.keys()).filter(uid => { const p = pc.get(uid); return p && p.remaining > 0; })
+    );
+
     const teamIds: number[] = [];
     const locked = new Set<number>();
+    let isWarmStart = false;
 
-    // Add owned heroes first (not locked — advisor can suggest selling them)
-    for (const uid of owned) {
-      if (teamIds.length >= ts) break;
-      teamIds.push(uid);
+    if (prevBest && prevBest.length > 0) {
+      // Carry over members that are still valid in the current candidate pool
+      for (const uid of prevBest) {
+        if (teamIds.length >= ts) break;
+        if (!validCandidateSet.has(uid)) continue; // unit no longer available
+        if (!teamIds.includes(uid)) {
+          teamIds.push(uid);
+          // If pinned, lock it
+          if (pn.pinnedHeroes.has(uid)) locked.add(teamIds.length - 1);
+        }
+      }
+      isWarmStart = teamIds.length > 0;
     }
 
-    // Add pinned heroes (locked = user explicitly wants them)
+    // Ensure all pinned heroes are included (locked)
     for (const uid of pn.pinnedHeroes) {
       if (teamIds.length >= ts) break;
       if (teamIds.includes(uid)) {
-        // Already in team from owned, lock it
         locked.add(teamIds.indexOf(uid));
         continue;
       }
-      const pool = pc.get(uid);
-      if (pool && pool.remaining > 0) {
+      if (validCandidateSet.has(uid)) {
         teamIds.push(uid);
         locked.add(teamIds.length - 1);
       }
     }
 
-    // Fill remaining with greedy picks using scoreTeamWithPower
+    // If not warm-started (first run), add owned heroes as initial seed
+    if (!isWarmStart) {
+      for (const uid of owned) {
+        if (teamIds.length >= ts) break;
+        if (!teamIds.includes(uid)) teamIds.push(uid);
+      }
+    }
+
+    // Fill remaining slots with greedy picks
     const teamSet = new Set(teamIds);
+    const greedyCandidates = isNowMode
+      ? [...owned, ...Array.from(shopSet).filter(id => !owned.has(id))]
+      : Array.from(lookup.keys());
     while (teamIds.length < ts) {
       let bestId = -1;
       let bestSc = -Infinity;
-      for (const [uid] of lookup) {
+      for (const uid of greedyCandidates) {
         if (teamSet.has(uid)) continue;
-        const pool = pc.get(uid);
-        if (!pool || pool.remaining <= 0) continue;
+        if (!isNowMode) {
+          const pool = pc.get(uid);
+          if (!pool || pool.remaining <= 0) continue;
+        }
         const candidateTeam = [...teamIds, uid];
-        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current) : 0;
+        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current, isNowMode, ranks) : 0;
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
@@ -186,23 +237,35 @@ export function useTeamExplorer(
     }
 
     lockedIndices.current = locked;
+    // Candidate IDs for simulated annealing mutations
     const cands: number[] = [];
-    for (const [uid] of lookup) {
-      const pool = pc.get(uid);
-      if (pool && pool.remaining > 0) cands.push(uid);
+    if (isNowMode) {
+      // NOW mode: only owned + shop units
+      for (const uid of owned) cands.push(uid);
+      for (const uid of shopSet) {
+        if (!owned.has(uid)) cands.push(uid);
+      }
+    } else {
+      // END mode: any hero with remaining pool
+      for (const [uid] of lookup) {
+        const pool = pc.get(uid);
+        if (pool && pool.remaining > 0) cands.push(uid);
+      }
     }
     candidateIds.current = cands;
 
     // Score with the new power-based scoring
-    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current) : 0;
+    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current, isNowMode, ranks) : 0;
     stateRef.current = {
       bestTeam: [...teamIds], bestScore: score,
       currentTeam: [...teamIds], currentScore: score,
-      temperature: INITIAL_TEMPERATURE, iterations: 0,
+      // Warm start: lower temperature since we're already near optimal
+      temperature: isWarmStart ? INITIAL_TEMPERATURE * 0.3 : INITIAL_TEMPERATURE,
+      iterations: 0,
     };
 
     if (hd) {
-      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, effectiveMinLevel);
+      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, effectiveMinLevel, boardSet, shopSet, isNowMode, ranks);
       setResult(rec);
     }
     setIterations(0);
@@ -222,7 +285,7 @@ export function useTeamExplorer(
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current, rollBudgetRef.current) : 0;
+        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current, rollBudgetRef.current, isNowModeRef.current, ownedRanksRef.current) : 0;
         const delta = newScore - state.currentScore;
 
         if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {
@@ -239,7 +302,8 @@ export function useTeamExplorer(
 
       if (state.iterations % 500 < BATCH_SIZE && hd) {
         const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current
+          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current,
+          boardIdsRef.current, shopIdsRef.current, isNowModeRef.current, ownedRanksRef.current
         );
         setResult(rec);
         setIterations(state.iterations);

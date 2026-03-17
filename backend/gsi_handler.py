@@ -255,7 +255,9 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         if sequence_num < old_seq - 10:  # Significant drop = new game
             print(f"[MATCH ABANDONED] Sequence reset detected for {account_id} ({old_seq}→{sequence_num})")
             abandon_match(match_state.match_id, timestamp, reason="Sequence number reset (new game)")
-            return False
+            # Re-process this player in buffer mode (match_state is now reset)
+            # Fall through to the buffering logic at the top of this function
+            return process_public_player_state(gsi_public_player_state, timestamp)
     
     # Skip if same or older sequence number
     if account_id in match_state.sequences and match_state.sequences[account_id] >= sequence_num:
@@ -279,7 +281,8 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         if is_fresh_game or is_slot_change or is_health_reset:
             print(f"[MATCH ABANDONED] New game detected for client owner (health: {old_health}→{new_health}, level: {old_level}→{new_level}, slot: {old_slot}→{new_slot})")
             abandon_match(match_state.match_id, timestamp, reason="Client owner started new game")
-            return False
+            # Re-process this player in buffer mode (match_state is now reset)
+            return process_public_player_state(gsi_public_player_state, timestamp)
     
     # Only process if player is already in match
     if account_id not in match_state.latest_processed_public_player_states:

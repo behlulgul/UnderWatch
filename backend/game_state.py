@@ -540,8 +540,24 @@ def abandon_match(match_id: str, timestamp: datetime, reason: str = "Manual"):
     # Queue database update: set match end time
     db_write_queue.put(('update_match_end', match_id, timestamp))
     
+    # Pre-seed buffer: carry over all known players from the abandoned match
+    # so the new match can be detected immediately (GSI doesn't send all 8
+    # players in every single payload — some arrive every 2-3 payloads).
+    pre_seed_buffer = []
+    for account_id, state in match_state.latest_processed_public_player_states.items():
+        # Reconstruct a minimal GSI-like state for buffering
+        # We need: account_id, sequence_number, and enough fields for is_valid_new_player check
+        pre_seed_buffer.append((state, timestamp, account_id))
+    
+    pre_seed_count = len(pre_seed_buffer)
+    
     # Reset match state to allow new game detection
     match_state.reset()
+    
+    # Inject pre-seeded players into the fresh buffer
+    if pre_seed_buffer:
+        match_state.public_player_buffer = pre_seed_buffer
+        print(f"[MATCH ABANDONED] Pre-seeded buffer with {pre_seed_count} players from abandoned match")
 
     # Clear change detector buffer and previous states for abandoned match
     change_detector.clear_match(match_id)

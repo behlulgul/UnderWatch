@@ -50,10 +50,13 @@ export interface TeamMember {
   keywords: number[];
   isOwned: boolean;
   isPinned: boolean;
+  isOnBoard: boolean;      // unit is deployed on the board
+  isInShop: boolean;       // unit is available in current shop
   availability: number;
   heroPower: number;       // intrinsic value (stats + synergies)
   starMultiplier: number;  // expected star upgrade multiplier
   copiesOwned: number;     // copies player already has (1★=1, 2★=3, 3★=9)
+  actualRank: number;      // actual star rank of the unit (1, 2, or 3)
 }
 
 export interface SynergyInfo {
@@ -388,6 +391,8 @@ export function scoreTeamWithPower(
   ownedCopies: Map<number, number> = new Map(),
   minLevel: number = 1,
   rollBudget: number = 30,
+  isNowMode: boolean = false,
+  ownedRanks: Map<number, number> = new Map(),
 ): number {
   const avgStats = calculateAverageHeroStats(heroesData);
   const heroes = Object.values(heroesData.heroes);
@@ -449,7 +454,17 @@ export function scoreTeamWithPower(
 
     let starMult = 1.0;
     const copies = ownedCopies.get(uid) ?? 0;
-    if (odds) {
+
+    if (isNowMode) {
+      // NOW mode: star multiplier reflects real in-game power of the unit's rank.
+      // A 2★ has ~2× stats AND doubled ability damage → worth ~3× a 1★.
+      // A 3★ has ~4× stats → worth ~9× a 1★.
+      // This prevents the optimizer from swapping a 2★ for a 1★ to gain a synergy.
+      const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
+      if (rank >= 3) starMult = 9.0;
+      else if (rank >= 2) starMult = 3.0;
+      else starMult = copies > 0 ? 1.0 : 0.3; // harsh penalty for not-yet-owned
+    } else if (odds) {
       const pool = poolCounts.get(uid);
       const remaining = pool?.remaining ?? 0;
       const tierKey = `tier${hero.draftTier}` as keyof typeof odds;
@@ -590,6 +605,10 @@ export function buildRecommendation(
   iterations: number,
   ownedCopies: Map<number, number> = new Map(),
   minLevel: number = 1,
+  boardIds: Set<number> = new Set(),
+  shopIds: Set<number> = new Set(),
+  isNowMode: boolean = false,
+  ownedRanks: Map<number, number> = new Map(),
 ): FullTeamRecommendation {
   const avgStats = calculateAverageHeroStats(heroesData);
   const allHeroes = Object.values(heroesData.heroes);
@@ -625,7 +644,13 @@ export function buildRecommendation(
     if (heroData) {
       heroPower = calculateHeroPower(heroData, preSynCounts, avgStats, displayPriorities);
 
-      if (defaultOdds) {
+      if (isNowMode) {
+        // NOW mode: star multiplier reflects real in-game power
+        const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
+        if (rank >= 3) starMult = 9.0;
+        else if (rank >= 2) starMult = 3.0;
+        else starMult = copies > 0 ? 1.0 : 0.3;
+      } else if (defaultOdds) {
         const remaining = pool?.remaining ?? 0;
         const tierKey = `tier${hero.tier}` as keyof typeof defaultOdds;
         const tierOdds = defaultOdds[tierKey] ?? 0;
@@ -646,10 +671,13 @@ export function buildRecommendation(
       keywords: hero.keywords,
       isOwned: ownedIds.has(uid),
       isPinned: pins.pinnedHeroes.has(uid),
+      isOnBoard: boardIds.has(uid),
+      isInShop: shopIds.has(uid),
       availability: ownedIds.has(uid) ? 1 : (pool && pool.total > 0 ? pool.remaining / pool.total : 0),
       heroPower,
       starMultiplier: starMult,
       copiesOwned: copies,
+      actualRank: ownedRanks.get(uid) ?? 1,
     };
   });
 

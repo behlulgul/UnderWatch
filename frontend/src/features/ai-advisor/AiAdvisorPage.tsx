@@ -203,30 +203,14 @@ export const AiAdvisorPage = () => {
                   }) ?? [];
                   const isBenchFull = realUnits.length >= totalCapacity;
 
-                  // Find weakest owned hero (not in NOW nor END) for sell recommendation
                   const nowIds = new Set(nowRec?.members.map(m => m.unitId) ?? []);
                   const endIds = new Set(endRec?.members.map(m => m.unitId) ?? []);
-                  let sellTarget: { unitId: number; name: string } | null = null;
-                  if (isBenchFull && me?.units && heroesData?.heroes) {
-                    // Get all real heroes (exclude underlords)
-                    const allHeroes = me.units.filter(u => {
-                      const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
-                      return hd && hd.keywords?.length && hd.draftTier >= 1 && hd.draftTier <= 5 && hd.id < 1000;
-                    });
-                    // Priority: not in any rec > only in END > only in NOW > in both
-                    const scored = allHeroes.map(u => {
-                      const inN = nowIds.has(u.unit_id);
-                      const inE = endIds.has(u.unit_id);
-                      // Lower priority = better sell candidate
-                      const priority = (!inN && !inE) ? 0 : (!inN && inE) ? 1 : (inN && !inE) ? 2 : 3;
-                      return { ...u, priority };
-                    }).sort((a, b) => a.priority - b.priority || (a.gold_value ?? 1) - (b.gold_value ?? 1));
-                    if (scored.length > 0) {
-                      const worst = scored[0]!;
-                      const name = Object.values(heroesData.heroes).find(h => h.id === worst.unit_id)?.displayName || `#${worst.unit_id}`;
-                      sellTarget = { unitId: worst.unit_id, name };
-                    }
-                  }
+
+                  // When bench is full, determine which kind of sell candidates exist:
+                  // - "hasNowSellable": any owned unit NOT in NOW rec → can be sold for a NOW buy
+                  // - "hasEndSellable": any owned unit NOT in END rec → can be sold for an END buy
+                  const hasNowSellable = realUnits.some(u => !nowIds.has(u.unit_id));
+                  const hasEndSellable = realUnits.some(u => !endIds.has(u.unit_id));
 
                   return (
                     <>
@@ -236,14 +220,26 @@ export const AiAdvisorPage = () => {
                       </h2>
                       <div className="ai-advisor-page__shop-row">
                         {privatePlayer.shop_units.map((su, idx) => {
-                          const inNow = nowRec?.members.some(m => m.unitId === su.unit_id);
-                          const inEnd = endRec?.members.some(m => m.unitId === su.unit_id);
+                          const isUpgrade = su.will_combine_two_stars || su.will_combine_three_stars;
+                          let inNow = nowRec?.members.some(m => m.unitId === su.unit_id) ?? false;
+                          let inEnd = endRec?.members.some(m => m.unitId === su.unit_id) ?? false;
+
+                          // When bench is full, suppress buy indicators unless:
+                          // 1. It's an instant upgrade (combine → no bench space needed)
+                          // 2. NOW rec includes it AND there's a weaker owned unit to sell
+                          //    (the optimizer already proved the swap improves the team)
+                          // 3. END rec includes it AND there's a non-END unit to sacrifice
+                          if (isBenchFull && !isUpgrade) {
+                            if (inNow && !hasNowSellable) inNow = false;
+                            if (inEnd && !hasEndSellable) inEnd = false;
+                          }
+
                           const inBoth = inNow && inEnd;
                           const heroName = heroesData?.heroes
                             ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
                             : `#${su.unit_id}`;
                           const cardClass = inBoth ? 'ai-advisor-page__shop-card--both' : inNow ? 'ai-advisor-page__shop-card--now' : inEnd ? 'ai-advisor-page__shop-card--end' : '';
-                          const showSellHint = isBenchFull && (inNow || inEnd) && sellTarget;
+
                           return (
                             <div key={idx} className={`ai-advisor-page__shop-card ${cardClass}`}>
                               <HeroPortrait unitId={su.unit_id} rank={0} heroesData={heroesData} />
@@ -252,7 +248,6 @@ export const AiAdvisorPage = () => {
                               {inBoth && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--both">⭐ BOTH</span>}
                               {!inBoth && inNow && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--now">⚡ NOW</span>}
                               {!inBoth && inEnd && <span className="ai-advisor-page__shop-card-buy ai-advisor-page__shop-card-buy--end">🏆 END</span>}
-                              {showSellHint && <span className="ai-advisor-page__shop-card-sell-hint">🔻 sell {sellTarget!.name}</span>}
                             </div>
                           );
                         })}
@@ -293,30 +288,81 @@ export const AiAdvisorPage = () => {
                   );
                 })()}
 
-                {/* NOW Team */}
-                {nowRec && (
-                  <>
-                    <h2 className="ai-advisor-page__section-title">⚡ Now Team ({boardUnitLimit} slots)</h2>
-                    <div className="ai-advisor-page__team-grid">
-                      {[...nowRec.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m) => {
-                        const expectedStar = m.starMultiplier >= 3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
-                        const starClass = `ai-advisor-page__team-card--star${expectedStar}`;
-                        return (
-                          <div key={m.unitId} className={`ai-advisor-page__team-card ${starClass} ${m.isOwned ? 'ai-advisor-page__team-card--pinned' : ''}`}>
-                            <HeroPortrait unitId={m.unitId} rank={expectedStar} heroesData={heroesData} />
-                            <div className="ai-advisor-page__team-card-info">
-                              <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
-                              <div className="ai-advisor-page__team-card-tags">
-                                <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
-                                {m.isOwned && <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--owned">✓ owned</span>}
+                {/* NOW Team — Actions Only (diff between current board and recommendation) */}
+                {nowRec && (() => {
+                  const me = players?.find(p => p.player_slot === privatePlayer?.player_slot);
+                  // Current board units with rank info (position.y >= 0 = on board)
+                  const currentBoardUnits = new Map<number, number>(); // unit_id → rank
+                  for (const u of me?.units ?? []) {
+                    if (u.position.y >= 0) {
+                      const hd = heroesData?.heroes ? Object.values(heroesData.heroes).find(h => h.id === u.unit_id) : null;
+                      if (hd && hd.keywords?.length && hd.id < 1000) {
+                        currentBoardUnits.set(u.unit_id, Math.max(currentBoardUnits.get(u.unit_id) ?? 0, u.rank ?? 1));
+                      }
+                    }
+                  }
+                  const recIds = new Set(nowRec.members.map(m => m.unitId));
+                  // Units to ADD: in recommendation but not currently on board
+                  const toAdd = nowRec.members.filter(m => !currentBoardUnits.has(m.unitId));
+                  // Units to REMOVE: on board but not in recommendation
+                  const toRemove = [...currentBoardUnits.entries()].filter(([uid]) => !recIds.has(uid));
+                  const isOptimal = toAdd.length === 0 && toRemove.length === 0;
+
+                  return (
+                    <>
+                      <h2 className="ai-advisor-page__section-title">⚡ Now Team ({boardUnitLimit} slots)</h2>
+                      {isOptimal ? (
+                        <div className="ai-advisor-page__team-optimal">✓ Board optimal</div>
+                      ) : (
+                        <div className="ai-advisor-page__team-grid">
+                          {/* Units to REMOVE from board */}
+                          {toRemove.map(([uid, unitRank]) => {
+                            const heroName = heroesData?.heroes
+                              ? Object.values(heroesData.heroes).find(h => h.id === uid)?.displayName?.replace('#dac_hero_name_', '') || `#${uid}`
+                              : `#${uid}`;
+                            const heroData = heroesData?.heroes ? Object.values(heroesData.heroes).find(h => h.id === uid) : null;
+                            const tier = heroData?.draftTier ?? 1;
+                            const starClass = `ai-advisor-page__team-card--star${unitRank}`;
+                            return (
+                              <div key={uid} className={`ai-advisor-page__team-card ${starClass} ai-advisor-page__team-card--remove`}>
+                                <HeroPortrait unitId={uid} rank={unitRank} heroesData={heroesData} />
+                                <div className="ai-advisor-page__team-card-info">
+                                  <span className="ai-advisor-page__team-card-name">{heroName}</span>
+                                  <div className="ai-advisor-page__team-card-tags">
+                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[tier] }}>★{tier}</span>
+                                    <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--remove">✕ REMOVE</span>
+                                  </div>
+                                </div>
                               </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
+                            );
+                          })}
+                          {/* Units to ADD to board */}
+                          {[...toAdd].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map(m => {
+                            const rank = m.actualRank;
+                            const starClass = `ai-advisor-page__team-card--star${rank}`;
+                            const actionBadge = m.isOwned
+                              ? { label: '↑ DEPLOY', cls: 'ai-advisor-page__team-card-badge--bench' }
+                              : m.isInShop
+                                ? { label: '🛒 BUY', cls: 'ai-advisor-page__team-card-badge--buy' }
+                                : { label: '+ ADD', cls: 'ai-advisor-page__team-card-badge--bench' };
+                            return (
+                              <div key={m.unitId} className={`ai-advisor-page__team-card ${starClass} ${!m.isOwned && m.isInShop ? 'ai-advisor-page__team-card--shop' : ''}`}>
+                                <HeroPortrait unitId={m.unitId} rank={rank} heroesData={heroesData} />
+                                <div className="ai-advisor-page__team-card-info">
+                                  <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
+                                  <div className="ai-advisor-page__team-card-tags">
+                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
+                                    <span className={`ai-advisor-page__team-card-badge ${actionBadge.cls}`}>{actionBadge.label}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <h2 className="ai-advisor-page__section-title">🏆 End-Game Team (10)</h2>
                 <div className="ai-advisor-page__team-grid">
