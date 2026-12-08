@@ -7,6 +7,7 @@ import synergyIconMap from '@/components/ui/SynergyDisplay/data/synergy-icon-map
 import { HeroItem } from './HeroItem';
 import type { HeroesData } from '@/utils/heroHelpers';
 import './HeroSelectionPanel.css';
+import { getHeroName } from '@/utils/heroHelpers';
 
 export interface HeroSelectionPanelProps {
   heroesData: HeroesData | null;
@@ -55,7 +56,7 @@ export const HeroSelectionPanel = ({
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter(hero => {
         const heroName = hero.dota_unit_name.toLowerCase();
-        const displayName = hero.displayName?.toLowerCase() || '';
+        const displayName = getHeroName(hero).toLowerCase();
         return heroName.includes(query) || displayName.includes(query);
       });
     }

@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
-import { EmptyState } from '@/components/shared';
+import { EmptyState, NoMatchState } from '@/components/shared';
 import { HeroPortrait, SynergyDisplay } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
@@ -17,6 +17,8 @@ import {
 } from './utils/advisorCalculator';
 import { useTeamExplorer } from './utils/useTeamExplorer';
 import './AiAdvisorPage.css';
+import { getHeroName, getHeroNameById } from '@/utils/heroHelpers';
+import { Sparkles } from 'lucide-react';
 
 export const AiAdvisorPage = () => {
   const { currentMatch, players, privatePlayer } = useAppSelector((state) => state.match);
@@ -53,10 +55,12 @@ export const AiAdvisorPage = () => {
 
   const heroList = useMemo(() => {
     if (!heroesData?.heroes) return [];
-    return Object.entries(heroesData.heroes)
-      .map(([key, h]) => ({
+    return Object.values(heroesData.heroes)
+      // Only draftable heroes: skip underlords (id > 1000) and contraptions (no gold cost)
+      .filter((h) => h.id < 1000 && h.goldCost > 0)
+      .map((h) => ({
         unitId: h.id,
-        name: h.displayName?.replace('#dac_hero_name_', '') || key,
+        name: getHeroName(h),
         tier: h.draftTier,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -99,7 +103,7 @@ export const AiAdvisorPage = () => {
         <div className="ai-advisor-page__container">
           <div className="ai-advisor-page__header">
             <h1 className="ai-advisor-page__title">
-              <span className="ai-advisor-page__title-icon">🧠</span>
+              <Sparkles className="ai-advisor-page__title-icon" size={26} color="var(--brand)" />
               AI Advisor
             </h1>
             {endRec && (
@@ -113,7 +117,7 @@ export const AiAdvisorPage = () => {
           </div>
 
           {!currentMatch && !endRec && !nowRec ? (
-            <EmptyState title="No Active Match" message="Waiting for GSI data..." showSpinner />
+            <NoMatchState />
           ) : !recommendation ? (
             <EmptyState title="Computing..." message="Building optimal team..." showSpinner />
           ) : (
@@ -315,9 +319,7 @@ export const AiAdvisorPage = () => {
                               const isBoth = status?.isBoth ?? false;
                               const cardClass = isBoth ? 'ai-advisor-page__shop-card--both' : isNow ? 'ai-advisor-page__shop-card--now' : isEnd ? 'ai-advisor-page__shop-card--end' : '';
 
-                              const heroName = heroesData?.heroes
-                                ? Object.values(heroesData.heroes).find(h => h.id === su.unit_id)?.displayName || `#${su.unit_id}`
-                                : `#${su.unit_id}`;
+                              const heroName = getHeroNameById(su.unit_id, heroesData);
 
                               return (
                                 <div key={idx} className={`ai-advisor-page__shop-card ${cardClass}`}>
@@ -340,7 +342,7 @@ export const AiAdvisorPage = () => {
                           <h2 className="ai-advisor-page__section-title">🔻 Sell ({toSell.length})</h2>
                           <div className="ai-advisor-page__shop-row">
                             {toSell.map((u, idx) => {
-                              const heroName = Object.values(heroesData.heroes).find(h => h.id === u.unit_id)?.displayName || `#${u.unit_id}`;
+                              const heroName = getHeroNameById(u.unit_id, heroesData);
                               const inEnd = endIds.has(u.unit_id);
                               return (
                                 <div key={idx} className={`ai-advisor-page__shop-card ai-advisor-page__shop-card--sell`}>
@@ -387,9 +389,7 @@ export const AiAdvisorPage = () => {
                         <div className="ai-advisor-page__team-grid">
                           {/* Units to REMOVE from board */}
                           {toRemove.map(([uid, unitRank]) => {
-                            const heroName = heroesData?.heroes
-                              ? Object.values(heroesData.heroes).find(h => h.id === uid)?.displayName?.replace('#dac_hero_name_', '') || `#${uid}`
-                              : `#${uid}`;
+                            const heroName = getHeroNameById(uid, heroesData);
                             const heroData = heroesData?.heroes ? Object.values(heroesData.heroes).find(h => h.id === uid) : null;
                             const tier = heroData?.draftTier ?? 1;
                             const starClass = `ai-advisor-page__team-card--star${unitRank}`;

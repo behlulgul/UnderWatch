@@ -24,8 +24,8 @@
 }
 
 .gradient-editor__stop--selected {
-  border-color: #5865f2;
-  background: rgba(88, 101, 242, 0.1);
+  border-color: var(--brand);
+  background: rgba(242, 181, 68, 0.1);
 }
 
 .gradient-editor__stop-header {
@@ -72,7 +72,7 @@
 
 .gradient-editor__input--color {
   flex: 1;
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .gradient-editor__color-control {

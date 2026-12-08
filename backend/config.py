@@ -6,8 +6,10 @@ from dotenv import load_dotenv
 from flask import Flask
 from flask_socketio import SocketIO
 from flask_cors import CORS
+from .paths import data_dir, frontend_build_dir
 
 load_dotenv()
+load_dotenv(os.path.join(data_dir(), '.env'))
 
 # Configuration from environment variables
 DEBUG = os.getenv('DEBUG', 'false').lower() == 'true'
@@ -20,7 +22,7 @@ GSI_PORT = 3000       # Must match game's GSI config
 
 # Determine if we're in production or development
 PRODUCTION = os.getenv('PRODUCTION', 'false').lower() == 'true'
-FRONTEND_BUILD_DIR = os.path.join(os.path.dirname(__file__), '..', 'frontend', 'dist')
+FRONTEND_BUILD_DIR = frontend_build_dir()
 
 # Flask app setup
 if PRODUCTION and os.path.exists(FRONTEND_BUILD_DIR):

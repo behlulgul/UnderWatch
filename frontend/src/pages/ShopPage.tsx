@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { ShopDisplay, ShopHistoryList, ShopOddsPanel } from '@/features/shop';
-import { EmptyState } from '@/components/shared';
+import { NoMatchState } from '@/components/shared';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { setShopHistory } from '@/store/matchSlice';
@@ -67,11 +67,7 @@ export const ShopPage = () => {
           </div>
           {!currentMatch ? (
             <div className="shop-page__empty">
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             </div>
           ) : (
             <div className="shop-page__content">

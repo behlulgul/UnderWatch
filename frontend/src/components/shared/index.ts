@@ -10,3 +10,12 @@ export type { MatchInfoBarProps } from './MatchInfoBar/MatchInfoBar';
 export { EmptyState } from './EmptyState/EmptyState';
 export type { EmptyStateProps } from './EmptyState/EmptyState';
 
+export { SetupGuide } from './SetupGuide/SetupGuide';
+export type { SetupGuideProps } from './SetupGuide/SetupGuide';
+
+
+export { BrandLogo } from './BrandLogo/BrandLogo';
+export type { BrandLogoProps } from './BrandLogo/BrandLogo';
+
+export { NoMatchState } from './NoMatchState/NoMatchState';
+export type { NoMatchStateProps } from './NoMatchState/NoMatchState';

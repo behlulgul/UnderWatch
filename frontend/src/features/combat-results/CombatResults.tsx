@@ -3,7 +3,7 @@ import { useAppSelector, useAppDispatch } from '@/hooks/redux';
 import { apiService } from '@/services/api';
 import { setCombatHistory } from '@/store/matchSlice';
 import { CombatResultsTable } from './components/CombatResultsTable/CombatResultsTable';
-import { EmptyState } from '@/components/shared';
+import { EmptyState, NoMatchState } from '@/components/shared';
 
 export const CombatResults = () => {
   const dispatch = useAppDispatch();
@@ -29,11 +29,7 @@ export const CombatResults = () => {
 
   if (!currentMatch) {
     return (
-      <EmptyState
-        title="No Active Match"
-        message="Waiting for GSI data from Dota Underlords..."
-        showSpinner
-      />
+      <NoMatchState />
     );
   }
 

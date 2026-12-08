@@ -5,7 +5,8 @@ import type {
   CombatResult,
   Change,
   Build,
-  ShopHistoryEntry
+  ShopHistoryEntry,
+  SetupStatus
 } from '@/types';
 
 const API_BASE_URL = import.meta.env.DEV ? 'http://localhost:3000' : '';
@@ -56,6 +57,20 @@ class ApiService {
 
   async getHealth(): Promise<ApiHealthResponse> {
     return this.request<ApiHealthResponse>('/api/health');
+  }
+
+  async getSetupStatus(): Promise<SetupStatus> {
+    return this.request<SetupStatus>('/api/setup/status');
+  }
+
+  /** Installs the game's GSI config. Throws an Error with a user-friendly message on failure. */
+  async installGsiConfig(): Promise<SetupStatus> {
+    const response = await fetch(`${API_BASE_URL}/api/setup/install-gsi`, { method: 'POST' });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(body.message || `Install failed (HTTP ${response.status})`);
+    }
+    return body as SetupStatus;
   }
 
   async getMatchChanges(

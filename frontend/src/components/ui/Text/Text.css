@@ -1,26 +1,29 @@
 .text {
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  font-family: var(--font-sans);
   margin: 0;
   padding: 0;
 }
 
 /* Variants */
 .text--h1 {
-  font-size: 2.5rem;
-  line-height: 1.2;
-  letter-spacing: 1px;
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  line-height: 1.15;
+  letter-spacing: 0.2px;
 }
 
 .text--h2 {
-  font-size: 1.8rem;
-  line-height: 1.3;
-  letter-spacing: 0.5px;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
 }
 
 .text--h3 {
-  font-size: 1.4rem;
-  line-height: 1.4;
-  letter-spacing: 0.3px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
 }
 
 .text--body {
@@ -29,19 +32,21 @@
 }
 
 .text--label {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   line-height: 1.4;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
 }
 
 .text--code {
-  font-family: 'Courier New', Courier, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   padding: 2px 6px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-  letter-spacing: 0.5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
 }
 
 /* Weights */
@@ -50,11 +55,11 @@
 }
 
 .text--bold {
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .text--black {
-  font-weight: 900;
+  font-weight: 800;
 }
 
 /* Colors */
@@ -63,11 +68,11 @@
 }
 
 .text--secondary {
-  color: var(--accent-color);
+  color: var(--text-secondary);
 }
 
 .text--accent {
-  color: var(--accent-color);
+  color: var(--brand);
 }
 
 .text--success {

@@ -1,8 +1,84 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Button, Text, StatusIndicator, PhaseIcon, RoundStatus } from '@/components/ui';
+import {
+  LayoutDashboard,
+  Sparkles,
+  Trophy,
+  ShoppingBag,
+  LayoutGrid,
+  Swords,
+  ChartColumn,
+  Hammer,
+  History,
+  Users,
+  Gem,
+  Settings,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Server,
+  Gamepad2,
+  type LucideProps,
+} from 'lucide-react';
+import { StatusIndicator, PhaseIcon, RoundStatus } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
+import { useSetupStatus, type GameLinkState } from '@/hooks/useSetupStatus';
+import type { ConnectionStatus } from '@/types';
+import { BrandLogo } from '../BrandLogo/BrandLogo';
 import './NavigationBar.css';
+
+interface NavLink {
+  to: string;
+  label: string;
+  icon: ComponentType<LucideProps>;
+  description?: string;
+}
+
+const NAV_SECTIONS: { title: string; links: NavLink[] }[] = [
+  {
+    title: 'Live match',
+    links: [
+      { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Everything at a glance' },
+      { to: '/ai-advisor', label: 'AI Advisor', icon: Sparkles, description: 'What to buy and build next' },
+      { to: '/scoreboard', label: 'Scoreboard', icon: Trophy },
+      { to: '/shop', label: 'Shop', icon: ShoppingBag },
+      { to: '/player-boards', label: 'Player Boards', icon: LayoutGrid },
+      { to: '/combat-results', label: 'Combat Results', icon: Swords },
+      { to: '/hero-pool-stats', label: 'Hero Pool', icon: ChartColumn, description: 'Remaining heroes per synergy' },
+    ],
+  },
+  {
+    title: 'Tools',
+    links: [
+      { to: '/build-creator', label: 'Build Creator', icon: Hammer },
+      { to: '/match-management', label: 'Match History', icon: History },
+    ],
+  },
+  {
+    title: 'Library',
+    links: [
+      { to: '/heroes', label: 'Heroes', icon: Users },
+      { to: '/items', label: 'Items', icon: Gem },
+    ],
+  },
+];
+
+const SERVER_TEXT: Record<ConnectionStatus, string> = {
+  connected: 'Online',
+  connecting: 'Connecting…',
+  disconnected: 'Offline',
+  error: 'Error',
+};
+
+const GAME_LINK_TEXT: Record<GameLinkState, { label: string; hint: string; indicator: ConnectionStatus }> = {
+  unknown: { label: 'Checking…', hint: 'Checking game connection', indicator: 'connecting' },
+  'not-configured': {
+    label: 'Setup needed',
+    hint: 'The game is not configured yet - open the Dashboard for setup steps',
+    indicator: 'error',
+  },
+  waiting: { label: 'Waiting', hint: 'Start Dota Underlords to see live data', indicator: 'connecting' },
+  receiving: { label: 'Connected', hint: 'Receiving live data from Dota Underlords', indicator: 'connected' },
+};
 
 export interface NavigationBarProps {
   className?: string;
@@ -12,193 +88,112 @@ export interface NavigationBarProps {
 export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBarProps) => {
   const location = useLocation();
   const { status } = useAppSelector((state) => state.connection);
-  const { currentRound } = useAppSelector((state) => state.match);
-  const [collapsed, setCollapsed] = useState(() => {
-    const saved = localStorage.getItem('navCollapsed');
-    return saved === 'true';
-  });
+  const { currentRound, currentMatch } = useAppSelector((state) => state.match);
+  const { gameLink } = useSetupStatus();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('navCollapsed') === 'true');
 
   useEffect(() => {
     localStorage.setItem('navCollapsed', collapsed.toString());
   }, [collapsed]);
 
-  const isActive = (path: string) => {
-    if (path === '/heroes') {
-      // Match /heroes and /heroes/:heroId
-      return location.pathname === path || location.pathname.startsWith(path + '/');
-    }
-    if (path === '/items') {
-      // Match /items and /items/:itemId
-      return location.pathname === path || location.pathname.startsWith(path + '/');
-    }
-    return location.pathname === path;
-  };
+  const isActive = (path: string) =>
+    location.pathname === path ||
+    location.pathname.startsWith(path + '/') ||
+    (path === '/player-boards' && location.pathname.startsWith('/player-board/'));
 
-  const toggleCollapsed = () => {
-    setCollapsed(!collapsed);
-  };
-
-  const getStatusText = () => {
-    switch (status) {
-      case 'connected':
-        return 'Connected';
-      case 'connecting':
-        return 'Connecting...';
-      case 'disconnected':
-        return 'Disconnected';
-      case 'error':
-        return 'Connection Error';
-      default:
-        return 'Unknown';
-    }
-  };
+  const game = GAME_LINK_TEXT[gameLink];
+  const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
-    <nav className={`navigation-bar ${collapsed ? 'navigation-bar--collapsed' : ''} ${className}`}>
+    <nav
+      className={`navigation-bar ${collapsed ? 'navigation-bar--collapsed' : ''} ${className}`}
+      aria-label="Main navigation"
+    >
       <div className="navigation-bar__header">
+        <Link to="/dashboard" className="navigation-bar__brand" title="Underwatch">
+          <BrandLogo size={30} />
+          {!collapsed && (
+            <span className="navigation-bar__brand-text">
+              <span className="navigation-bar__brand-name">Underwatch</span>
+              <span className="navigation-bar__brand-tag">Underlords</span>
+            </span>
+          )}
+        </Link>
         <button
           type="button"
-          onClick={toggleCollapsed}
-          className={`navigation-bar__toggle ${collapsed ? 'navigation-bar__toggle--collapsed' : ''}`}
+          onClick={() => setCollapsed(!collapsed)}
+          className="navigation-bar__toggle"
           aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
           title={collapsed ? 'Expand' : 'Collapse'}
         >
-          <span className="navigation-bar__toggle-icon"></span>
+          <CollapseIcon size={18} />
         </button>
       </div>
-      
+
       <div className="navigation-bar__links">
-        <Link
-          to="/dashboard"
-          className={`navigation-bar__link ${isActive('/dashboard') ? 'navigation-bar__link--active' : ''}`}
-          title="Dashboard"
-        >
-          <span className="navigation-bar__link-icon">DB</span>
-          {!collapsed && <Text variant="body">Dashboard</Text>}
-        </Link>
-        <Link
-          to="/match-management"
-          className={`navigation-bar__link ${isActive('/match-management') ? 'navigation-bar__link--active' : ''}`}
-          title="Match Management"
-        >
-          <span className="navigation-bar__link-icon">MT</span>
-          {!collapsed && <Text variant="body">Matches</Text>}
-        </Link>
-        <Link
-          to="/build-creator"
-          className={`navigation-bar__link ${isActive('/build-creator') ? 'navigation-bar__link--active' : ''}`}
-          title="Build Creator"
-        >
-          <span className="navigation-bar__link-icon">BC</span>
-          {!collapsed && <Text variant="body">Build Creator</Text>}
-        </Link>
-        <Link
-          to="/scoreboard"
-          className={`navigation-bar__link ${isActive('/scoreboard') ? 'navigation-bar__link--active' : ''}`}
-          title="Scoreboard"
-        >
-          <span className="navigation-bar__link-icon">SB</span>
-          {!collapsed && <Text variant="body">Scoreboard</Text>}
-        </Link>
-        <Link
-          to="/shop"
-          className={`navigation-bar__link ${isActive('/shop') ? 'navigation-bar__link--active' : ''}`}
-          title="Shop"
-        >
-          <span className="navigation-bar__link-icon">SH</span>
-          {!collapsed && <Text variant="body">Shop</Text>}
-        </Link>
-        <Link
-          to="/player-boards"
-          className={`navigation-bar__link ${isActive('/player-boards') ? 'navigation-bar__link--active' : ''}`}
-          title="Player Boards"
-        >
-          <span className="navigation-bar__link-icon">PB</span>
-          {!collapsed && <Text variant="body">Player Boards</Text>}
-        </Link>
-        <Link
-          to="/combat-results"
-          className={`navigation-bar__link ${isActive('/combat-results') ? 'navigation-bar__link--active' : ''}`}
-          title="Combat Results"
-        >
-          <span className="navigation-bar__link-icon">CR</span>
-          {!collapsed && <Text variant="body">Combat Results</Text>}
-        </Link>
-        <Link
-          to="/hero-pool-stats"
-          className={`navigation-bar__link ${isActive('/hero-pool-stats') ? 'navigation-bar__link--active' : ''}`}
-          title="Hero Pool Stats"
-        >
-          <span className="navigation-bar__link-icon">HP</span>
-          {!collapsed && <Text variant="body">Hero Pool Stats</Text>}
-        </Link>
-        <Link
-          to="/ai-advisor"
-          className={`navigation-bar__link ${isActive('/ai-advisor') ? 'navigation-bar__link--active' : ''}`}
-          title="AI Advisor"
-        >
-          <span className="navigation-bar__link-icon">AI</span>
-          {!collapsed && <Text variant="body">AI Advisor</Text>}
-        </Link>
-        <Link
-          to="/heroes"
-          className={`navigation-bar__link ${isActive('/heroes') ? 'navigation-bar__link--active' : ''}`}
-          title="Heroes"
-        >
-          <span className="navigation-bar__link-icon">HR</span>
-          {!collapsed && <Text variant="body">Heroes</Text>}
-        </Link>
-        <Link
-          to="/items"
-          className={`navigation-bar__link ${isActive('/items') ? 'navigation-bar__link--active' : ''}`}
-          title="Items"
-        >
-          <span className="navigation-bar__link-icon">IT</span>
-          {!collapsed && <Text variant="body">Items</Text>}
-        </Link>
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.title} className="navigation-bar__section">
+            {!collapsed && <div className="navigation-bar__section-title">{section.title}</div>}
+            {section.links.map((link) => {
+              const Icon = link.icon;
+              const active = isActive(link.to);
+              return (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`navigation-bar__link ${active ? 'navigation-bar__link--active' : ''}`}
+                  title={link.description ? `${link.label} - ${link.description}` : link.label}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon className="navigation-bar__link-icon" size={18} strokeWidth={active ? 2.25 : 1.75} />
+                  {!collapsed && <span className="navigation-bar__link-label">{link.label}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
-      {currentRound && (
-        <div className="navigation-bar__round-info">
-          {collapsed ? (
-            <div className="navigation-bar__round-condensed" aria-label={`Round ${currentRound.round_number}`}>
-              <Text variant="body" weight="bold">{currentRound.round_number}</Text>
-              <PhaseIcon phase={currentRound.round_phase} size="small" />
-            </div>
-          ) : (
-            <RoundStatus
-              roundNumber={currentRound.round_number}
-              roundPhase={currentRound.round_phase}
-            />
-          )}
+      <div className="navigation-bar__footer">
+        {currentRound && currentMatch && (
+          <div className="navigation-bar__round-info">
+            {collapsed ? (
+              <div className="navigation-bar__round-condensed" aria-label={`Round ${currentRound.round_number}`}>
+                <strong>{currentRound.round_number}</strong>
+                <PhaseIcon phase={currentRound.round_phase} size="small" />
+              </div>
+            ) : (
+              <RoundStatus roundNumber={currentRound.round_number} roundPhase={currentRound.round_phase} />
+            )}
+          </div>
+        )}
+
+        <div className="navigation-bar__status-group">
+          <div className="navigation-bar__status" title={`Underwatch server: ${SERVER_TEXT[status] ?? status}`}>
+            <Server size={15} className="navigation-bar__status-icon" />
+            {!collapsed && <span className="navigation-bar__status-label">Server</span>}
+            {!collapsed && <span className="navigation-bar__status-value">{SERVER_TEXT[status] ?? status}</span>}
+            <StatusIndicator status={status} />
+          </div>
+          <div className="navigation-bar__status" title={game.hint}>
+            <Gamepad2 size={15} className="navigation-bar__status-icon" />
+            {!collapsed && <span className="navigation-bar__status-label">Game</span>}
+            {!collapsed && <span className="navigation-bar__status-value">{game.label}</span>}
+            <StatusIndicator status={game.indicator} />
+          </div>
         </div>
-      )}
 
-      <div className="navigation-bar__status">
-        <StatusIndicator status={status} />
-        {!collapsed && <Text variant="body">{getStatusText()}</Text>}
-      </div>
-
-      <div className="navigation-bar__actions">
-        <Button
-          variant="ghost"
-          size="small"
+        <button
+          type="button"
           onClick={onSettingsClick}
-          className="navigation-bar__settings-btn"
+          className="navigation-bar__link navigation-bar__settings-btn"
           aria-label="Open settings"
           title="Settings"
         >
-          {collapsed ? (
-            '⚙'
-          ) : (
-            <>
-              <span aria-hidden>⚙</span>
-              <Text variant="body">Settings</Text>
-            </>
-          )}
-        </Button>
+          <Settings className="navigation-bar__link-icon" size={18} strokeWidth={1.75} />
+          {!collapsed && <span className="navigation-bar__link-label">Settings</span>}
+        </button>
       </div>
     </nav>
   );
 };
-

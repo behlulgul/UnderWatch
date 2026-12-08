@@ -11,23 +11,51 @@ from .game_state import match_state, db, db_write_queue, connected_clients, stat
 from .gsi_handler import process_gsi_data
 from .config import app, socketio, PRODUCTION, FRONTEND_BUILD_DIR, GSI_HOST, GSI_PORT
 from .change_detector import change_detector
+from .gsi_setup import get_setup_status, install_gsi_config
 
 
 # Serve React App (Production mode)
 if PRODUCTION and FRONTEND_BUILD_DIR and os.path.exists(FRONTEND_BUILD_DIR):
     @app.route('/')
-    @app.route('/dashboard')
-    @app.route('/matches')
-    @app.route('/scoreboard')
-    @app.route('/shop')
-    @app.route('/player-boards')
-    @app.route('/player-board/<path:accountId>')
-    @app.route('/combat-results')
-    @app.route('/hero-pool-stats')
-    @app.route('/match-management')
     def serve_react_app():
-        """Serve the React app for all frontend routes."""
+        """Serve the React app entry point."""
         return send_from_directory(app.static_folder, 'index.html')
+
+    @app.errorhandler(404)
+    def serve_react_route(error):
+        """Let React Router handle any unknown non-API page (e.g. /heroes/123 on refresh)."""
+        path = request.path
+        if request.method == 'GET' and not path.startswith(('/api/', '/socket.io', '/upload')):
+            return send_from_directory(app.static_folder, 'index.html')
+        return jsonify({'status': 'error', 'message': 'Not found'}), 404
+
+
+@app.route('/api/setup/status')
+def setup_status():
+    """First-run setup info: is the game configured, and has it sent any data yet?"""
+    status = get_setup_status()
+    status['gsi_data_received'] = stats['total_updates'] > 0
+    status['last_gsi_update'] = stats['last_update'].isoformat() if stats['last_update'] else None
+    return jsonify(status)
+
+
+@app.route('/api/setup/install-gsi', methods=['POST'])
+def setup_install_gsi():
+    """Write the GSI config file into the Underlords install folder."""
+    try:
+        return jsonify({'status': 'success', **install_gsi_config()})
+    except FileNotFoundError:
+        return jsonify({
+            'status': 'error',
+            'message': 'Dota Underlords installation was not found. Use the manual steps below.'
+        }), 404
+    except PermissionError:
+        return jsonify({
+            'status': 'error',
+            'message': 'Windows blocked writing to the game folder. Use the manual steps below.'
+        }), 403
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 
 @app.route('/api/status')

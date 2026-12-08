@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/PlayerBoard';
-import { EmptyState } from '@/components/shared';
+import { EmptyState, NoMatchState } from '@/components/shared';
 import { Button } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
@@ -79,11 +79,7 @@ export const PlayerBoardsPage = () => {
           
           {!currentMatch ? (
             <div className="player-boards-page__empty">
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             </div>
           ) : validPlayers.length === 0 ? (
             <div className="player-boards-page__empty">

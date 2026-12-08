@@ -6,6 +6,7 @@ import { GameplaySettings } from './categories/GameplaySettings';
 import { AdvancedSettings } from './categories/AdvancedSettings';
 import { AboutSettings } from './categories/AboutSettings';
 import './SettingsDrawer.css';
+import { Palette, Gamepad2, SlidersHorizontal, Info, X } from 'lucide-react';
 
 export interface SettingsDrawerProps {
   isOpen: boolean;
@@ -65,8 +66,8 @@ export const SettingsDrawer = ({ isOpen, onClose }: SettingsDrawerProps) => {
         {/* Header */}
         <div className="settings-drawer-v2__header">
           <h2 className="settings-drawer-v2__title">Settings</h2>
-          <Button variant="ghost" size="small" onClick={onClose}>
-            ✕
+          <Button aria-label="Close settings" variant="ghost" size="small" onClick={onClose}>
+            <X size={18} />
           </Button>
         </div>
 
@@ -78,28 +79,28 @@ export const SettingsDrawer = ({ isOpen, onClose }: SettingsDrawerProps) => {
               className={`settings-drawer-v2__nav-item ${activeCategory === 'appearance' ? 'settings-drawer-v2__nav-item--active' : ''}`}
               onClick={() => setActiveCategory('appearance')}
             >
-              <span className="settings-drawer-v2__nav-icon">🎨</span>
+              <Palette className="settings-drawer-v2__nav-icon" size={18} />
               <span className="settings-drawer-v2__nav-label">Appearance</span>
             </button>
             <button
               className={`settings-drawer-v2__nav-item ${activeCategory === 'gameplay' ? 'settings-drawer-v2__nav-item--active' : ''}`}
               onClick={() => setActiveCategory('gameplay')}
             >
-              <span className="settings-drawer-v2__nav-icon">🎮</span>
+              <Gamepad2 className="settings-drawer-v2__nav-icon" size={18} />
               <span className="settings-drawer-v2__nav-label">Gameplay</span>
             </button>
             <button
               className={`settings-drawer-v2__nav-item ${activeCategory === 'advanced' ? 'settings-drawer-v2__nav-item--active' : ''}`}
               onClick={() => setActiveCategory('advanced')}
             >
-              <span className="settings-drawer-v2__nav-icon">⚙️</span>
+              <SlidersHorizontal className="settings-drawer-v2__nav-icon" size={18} />
               <span className="settings-drawer-v2__nav-label">Advanced</span>
             </button>
             <button
               className={`settings-drawer-v2__nav-item ${activeCategory === 'about' ? 'settings-drawer-v2__nav-item--active' : ''}`}
               onClick={() => setActiveCategory('about')}
             >
-              <span className="settings-drawer-v2__nav-icon">ℹ️</span>
+              <Info className="settings-drawer-v2__nav-icon" size={18} />
               <span className="settings-drawer-v2__nav-label">About</span>
             </button>
           </nav>

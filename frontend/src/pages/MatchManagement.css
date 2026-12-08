@@ -2,7 +2,7 @@
   height: 100%;
   max-height: 100%;
   padding: 0 !important;
-  margin: -1rem -2rem !important;
+  margin: -1.25rem -2rem !important;
   overflow: hidden;
   min-height: 0;
   width: calc(100% + 4rem);
@@ -24,15 +24,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px;
-  background: var(--secondary-color, #2a2a2e);
-  border-bottom: 1px solid var(--border-color, #3a3a3e);
+  padding: 18px 24px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
 }
 
 .match-management-page__title {
-  font-size: 24px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
   color: var(--text-primary, #ffffff);
   margin: 0;
 }

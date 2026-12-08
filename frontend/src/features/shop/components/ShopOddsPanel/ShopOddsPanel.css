@@ -56,7 +56,8 @@
 .shop-odds-panel__portrait .hero-portrait__image {
   width: 48px;
   height: 48px;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center 20%;
 }
 
 .shop-odds-panel__percent {
@@ -121,7 +122,8 @@
 .shop-odds-panel__table-portrait .hero-portrait__image {
   width: 28px;
   height: 28px;
-  object-fit: contain;
+  object-fit: cover;
+  object-position: center 20%;
 }
 
 .shop-odds-panel__total-row .shop-odds-panel__td {

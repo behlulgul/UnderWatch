@@ -12,6 +12,7 @@ import synergyStyles from '@/components/ui/SynergyDisplay/data/synergy-styles.js
 import synergyIconMap from '@/components/ui/SynergyDisplay/data/synergy-icon-map.json';
 import './HeroDetailPage.css';
 import '@/components/ui/SynergyDisplay/synergy-colors.css';
+import { getHeroName } from '@/utils/heroHelpers';
 
 // Contraption unit IDs to exclude
 const CONTRAPTION_IDS = [117, 143, 127];
@@ -107,16 +108,7 @@ export const HeroDetailPage = () => {
   const previousHero = heroIndex > 0 ? allHeroes[heroIndex - 1] : null;
   const nextHero = heroIndex >= 0 && heroIndex < allHeroes.length - 1 ? allHeroes[heroIndex + 1] : null;
 
-  const heroName = useMemo(() => {
-    if (!hero) return 'Unknown Hero';
-    if (hero.displayName && hero.displayName.startsWith('#dac_hero_name_')) {
-      return hero.displayName.replace('#dac_hero_name_', '').replace(/_/g, ' ');
-    }
-    if (hero.dota_unit_name) {
-      return hero.dota_unit_name.replace('npc_dota_hero_', '').replace(/_/g, ' ');
-    }
-    return 'Unknown Hero';
-  }, [hero]);
+  const heroName = useMemo(() => getHeroName(hero), [hero]);
 
   const synergies = useMemo(() => {
     if (!hero || !hero.keywords) return [];

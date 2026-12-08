@@ -17,14 +17,14 @@
 
 .preset-button:hover:not(.preset-button--disabled) {
   background: rgba(255, 255, 255, 0.05);
-  border-color: #5865f2;
+  border-color: var(--brand);
   transform: translateY(-1px);
 }
 
 .preset-button--selected {
-  background: rgba(88, 101, 242, 0.2);
-  border-color: #5865f2;
-  color: #5865f2;
+  background: rgba(242, 181, 68, 0.2);
+  border-color: var(--brand);
+  color: var(--brand);
 }
 
 .preset-button--disabled {

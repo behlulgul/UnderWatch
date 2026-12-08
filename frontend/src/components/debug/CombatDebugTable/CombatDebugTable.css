@@ -99,7 +99,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  font-family: 'Courier New', Courier, monospace;
+  font-family: var(--font-mono);
 }
 
 .combat-debug-table__param-header {

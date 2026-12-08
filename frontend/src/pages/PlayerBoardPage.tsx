@@ -2,7 +2,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/PlayerBoard';
-import { EmptyState } from '@/components/shared';
+import { EmptyState, NoMatchState } from '@/components/shared';
 import { PlayerNameDisplay } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
@@ -105,11 +105,7 @@ export const PlayerBoardPage = () => {
               justifyContent: 'center', 
               height: '100%' 
             }}>
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             </div>
           ) : !player ? (
             <div style={{ 

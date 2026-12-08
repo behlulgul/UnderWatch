@@ -18,7 +18,7 @@
 
 .item-detail-page__back-button:hover {
   background: var(--secondary-color, #2a2a2e);
-  border-color: var(--accent-color, #5865f2);
+  border-color: var(--accent-color, var(--brand));
 }
 
 .item-detail-page__content {

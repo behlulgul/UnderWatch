@@ -62,7 +62,7 @@ export const SliderInput = ({
             disabled={disabled}
             className="slider-input__slider"
             style={{
-              background: `linear-gradient(to right, #5865f2 0%, #5865f2 ${percentage}%, #4e4e4e ${percentage}%, #4e4e4e 100%)`
+              background: `linear-gradient(to right, var(--brand) 0%, var(--brand) ${percentage}%, #4e4e4e ${percentage}%, #4e4e4e 100%)`
             }}
           />
         </div>

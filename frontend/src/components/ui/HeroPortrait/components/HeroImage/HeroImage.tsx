@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { getHeroIconPath } from '@/utils/heroHelpers';
+import {
+  getHeroIconPath,
+  getHeroPortraitPath,
+  getLegacyHeroIconPath,
+  FALLBACK_HERO_ICON,
+} from '@/utils/heroHelpers';
 import './HeroImage.css';
 
 export type HeroImageSize = 'small' | 'medium' | 'large';
@@ -37,17 +42,22 @@ export const HeroImage = ({
   unitId,
   heroesData
 }: HeroImageProps) => {
-  const [hasError, setHasError] = useState(false);
+  // 0 = preferred image, 1 = legacy small icon, 2 = generic fallback
+  const [errorStage, setErrorStage] = useState(0);
   
-  // Use the helper function to get the correct image path
-  const imagePath = hasError 
-    ? '/icons/hero_icons_scaled_56x56/npc_dota_hero_abaddon_png.png'
-    : (unitId && heroesData ? getHeroIconPath(unitId, heroesData) : `/icons/hero_icons_scaled_56x56/${dotaUnitName}_png.png`);
+  const preferredPath = unitId && heroesData
+    ? getHeroIconPath(unitId, heroesData)
+    : getHeroPortraitPath(dotaUnitName);
+  const imagePath = errorStage === 0
+    ? preferredPath
+    : errorStage === 1 && dotaUnitName
+      ? getLegacyHeroIconPath(dotaUnitName)
+      : FALLBACK_HERO_ICON;
 
   const handleError = () => {
-    if (!hasError) {
-      setHasError(true);
-      onError?.();
+    if (errorStage < 2) {
+      setErrorStage(errorStage + 1);
+      if (errorStage === 1) onError?.();
     }
   };
 

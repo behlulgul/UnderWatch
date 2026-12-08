@@ -54,7 +54,7 @@ export const AdvancedSettings = ({ onExport, onImport, onResetAll }: AdvancedSet
               padding: '20px',
               background: 'var(--primary-color)',
               borderRadius: '8px',
-              border: `2px solid ${isCaptureEnabled ? '#5865f2' : 'var(--border-color)'}`,
+              border: `2px solid ${isCaptureEnabled ? 'var(--brand)' : 'var(--border-color)'}`,
               transition: 'all 0.2s ease'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>

@@ -5,7 +5,9 @@ import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/Play
 /* import { UnitChanges } from '@/features/unit-changes/UnitChanges'; */
 import { ShopDisplay } from '@/features/shop';
 import { CombatResults } from '@/features/combat-results';
-import { EmptyState } from '@/components/shared';
+import { Link } from 'react-router-dom';
+import { Bug } from 'lucide-react';
+import { NoMatchState, SetupGuide } from '@/components/shared';
 import { Button } from '@/components/ui';
 import { OpenInNewTabButton } from '@/components/shared/OpenInNewTabButton';
 import { CombatDebugTable } from '@/components/debug/CombatDebugTable';
@@ -15,7 +17,7 @@ import { PlayerBoardScaler } from './PlayerBoardScaler';
 import './Dashboard.css';
 
 export const Dashboard = () => {
-  const { currentMatch, players, privatePlayer, privatePlayerAccountId } = useAppSelector((state) => state.match);
+  const { currentMatch, currentRound, players, privatePlayer, privatePlayerAccountId } = useAppSelector((state) => state.match);
   const { heroesData } = useHeroesDataContext();
   
   // Shared state for unit selection (bidirectional between scoreboard and shop)
@@ -77,18 +79,28 @@ export const Dashboard = () => {
   return (
     <AppLayout>
       <MainContentTemplate centered>
-        {/* Debug Toggle Button */}
-        <div style={{ position: 'fixed', top: '20px', right: '20px', zIndex: 100 }}>
+        {!currentMatch ? (
+          <SetupGuide />
+        ) : (
+        <>
+        <header className="dashboard__header">
+          <div>
+            <h1 className="dashboard__title">Live match</h1>
+            <p className="dashboard__subtitle">
+              {validPlayers.length} players
+              {currentRound ? ` · Round ${currentRound.round_number} · ${currentRound.round_phase}` : ''}
+            </p>
+          </div>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="small"
             onClick={() => setIsDebugModalOpen(true)}
             title="Open Combat Debug Table (Ctrl+D)"
           >
-            Debug Table
+            <Bug size={15} /> Debug
           </Button>
-        </div>
-        
+        </header>
+
         <div className="dashboard">
           {/* Scoreboard Section */}
           <section className="dashboard__section dashboard__section--scoreboard">
@@ -97,11 +109,7 @@ export const Dashboard = () => {
               <OpenInNewTabButton href="/scoreboard" />
             </div>
             {!currentMatch ? (
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             ) : (
               <ScoreboardTable 
                 players={players || []} 
@@ -121,11 +129,7 @@ export const Dashboard = () => {
               <OpenInNewTabButton href="/shop" />
             </div>
             {!currentMatch ? (
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             ) : (
               <ShopDisplay
                 privatePlayer={privatePlayer}
@@ -172,12 +176,6 @@ export const Dashboard = () => {
             )}
           </section>
 
-          {/* Unit Changes Section */}
-          <section className="dashboard__section dashboard__section--unit-changes">
-            <h2 className="dashboard__section-title">Unit Changes</h2>
-            {/* <UnitChanges /> */}
-          </section>
-
           {/* Combat Results Section */}
           <section className="dashboard__section dashboard__section--combat-results">
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -194,16 +192,15 @@ export const Dashboard = () => {
               <OpenInNewTabButton href="/hero-pool-stats" />
             </div>
             {!currentMatch ? (
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             ) : (
-              <div style={{ padding: '16px', minHeight: '300px' }}>
+              <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'flex-start' }}>
                 <p style={{ color: 'var(--text-secondary, #b9bbbe)', fontSize: '14px' }}>
-                  View detailed hero pool statistics by synergy on the dedicated page.
+                  See which heroes are still in the pool and the best builds to go for.
                 </p>
+                <Link to="/hero-pool-stats" className="button button--primary button--medium" style={{ textDecoration: 'none' }}>
+                  Open Hero Pool Stats
+                </Link>
               </div>
             )}
           </section>
@@ -214,6 +211,8 @@ export const Dashboard = () => {
           isOpen={isDebugModalOpen}
           onClose={() => setIsDebugModalOpen(false)}
         />
+        </>
+        )}
       </MainContentTemplate>
     </AppLayout>
   );

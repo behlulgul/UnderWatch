@@ -1,5 +1,6 @@
 import type { HeroData } from '@/utils/heroHelpers';
 import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
+import { getHeroName } from '@/utils/heroHelpers';
 
 export type SortOption = 'name-asc' | 'name-desc' | 'tier-asc' | 'tier-desc';
 export type ViewMode = 'grid' | 'table';
@@ -28,7 +29,7 @@ export function filterHeroes(
     const query = filters.searchQuery.toLowerCase().trim();
     filtered = filtered.filter(hero => {
       // Search in hero name
-      const heroName = hero.displayName?.toLowerCase() || hero.dota_unit_name?.toLowerCase() || '';
+      const heroName = getHeroName(hero).toLowerCase();
       if (heroName.includes(query)) {
         return true;
       }
@@ -80,16 +81,12 @@ export function sortHeroes(heroes: HeroData[], sortBy: SortOption): HeroData[] {
   switch (sortBy) {
     case 'name-asc':
       sorted.sort((a, b) => {
-        const nameA = a.displayName || a.dota_unit_name || '';
-        const nameB = b.displayName || b.dota_unit_name || '';
-        return nameA.localeCompare(nameB);
+        return getHeroName(a).localeCompare(getHeroName(b));
       });
       break;
     case 'name-desc':
       sorted.sort((a, b) => {
-        const nameA = a.displayName || a.dota_unit_name || '';
-        const nameB = b.displayName || b.dota_unit_name || '';
-        return nameB.localeCompare(nameA);
+        return getHeroName(b).localeCompare(getHeroName(a));
       });
       break;
     case 'tier-asc':

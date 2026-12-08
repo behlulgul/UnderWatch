@@ -7,6 +7,7 @@ import synergyStyles from '@/components/ui/SynergyDisplay/data/synergy-styles.js
 import synergyIconMap from '@/components/ui/SynergyDisplay/data/synergy-icon-map.json';
 import type { HeroData } from '@/utils/heroHelpers';
 import type { HeroesData } from '@/utils/heroHelpers';
+import { getHeroName } from '@/utils/heroHelpers';
 import './HeroCard.css';
 import '@/components/ui/SynergyDisplay/synergy-colors.css';
 
@@ -52,21 +53,7 @@ export const HeroCard = ({ hero, heroesData, className = '' }: HeroCardProps) =>
 
   const tierColor = getTierColor(hero.draftTier || 1);
 
-  // Extract hero name from dota_unit_name (e.g., "npc_dota_hero_alchemist" -> "alchemist")
-  const heroName = useMemo(() => {
-    if (hero.dota_unit_name) {
-      return hero.dota_unit_name
-        .replace('npc_dota_hero_', '')
-        .split('_')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-        .join(' ');
-    }
-    // Fallback to displayName
-    if (hero.displayName && hero.displayName.startsWith('#dac_hero_name_')) {
-      return hero.displayName.replace('#dac_hero_name_', '').replace(/_/g, ' ');
-    }
-    return 'Unknown Hero';
-  }, [hero.dota_unit_name, hero.displayName]);
+  const heroName = useMemo(() => getHeroName(hero), [hero]);
 
   const synergies = useMemo(() => {
     if (!hero.keywords || hero.keywords.length === 0) {

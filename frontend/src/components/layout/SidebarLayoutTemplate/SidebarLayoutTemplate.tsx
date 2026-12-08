@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, type CSSProperties } from 'react';
 import './SidebarLayoutTemplate.css';
 
 export interface SidebarLayoutTemplateProps {
@@ -11,15 +11,15 @@ export interface SidebarLayoutTemplateProps {
 export const SidebarLayoutTemplate = ({ 
   sidebar, 
   main, 
-  sidebarWidth = '500px',
+  sidebarWidth = '460px',
   className = ''
 }: SidebarLayoutTemplateProps) => {
   return (
-    <div className={`sidebar-layout-template ${className}`}>
-      <div 
-        className="sidebar-layout-template__sidebar"
-        style={{ width: sidebarWidth }}
-      >
+    <div
+      className={`sidebar-layout-template ${className}`}
+      style={{ '--sidebar-width': sidebarWidth } as CSSProperties}
+    >
+      <div className="sidebar-layout-template__sidebar">
         {sidebar}
       </div>
       <div className="sidebar-layout-template__main">

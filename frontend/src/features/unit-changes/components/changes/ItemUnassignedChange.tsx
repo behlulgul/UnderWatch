@@ -5,6 +5,7 @@ import { useItemsData } from '@/hooks/useItemsData';
 import { findItemByItemId, getItemIconPath } from '@/utils/itemHelpers';
 import type { Change } from '@/types';
 import type { HeroesData } from '@/utils/heroHelpers';
+import { getItemName } from '@/components/ui/ItemDisplay/utils';
 
 export interface ItemUnassignedChangeProps {
   change: Change;
@@ -45,18 +46,7 @@ export const ItemUnassignedChange: React.FC<ItemUnassignedChangeProps> = ({
     </div>
   );
 
-  const getItemDisplayName = () => {
-    if (!item) return `Item ${change.item_id}`;
-    if (item.displayName && !item.displayName.startsWith('#')) {
-      return item.displayName;
-    }
-    if (item.icon) {
-      return item.icon.split('_').map(word => 
-        word.charAt(0).toUpperCase() + word.slice(1)
-      ).join(' ');
-    }
-    return `Item ${change.item_id}`;
-  };
+  const getItemDisplayName = () => getItemName(change.item_id ?? 0, item?.displayName, null);
 
   const content = (
     <div className="unit-changes-widget__item-change-info">

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { ScoreboardTable } from '@/features/scoreboard/components/ScoreboardTable/ScoreboardTable';
-import { EmptyState } from '@/components/shared';
+import { NoMatchState } from '@/components/shared';
 import { useAppSelector } from '@/hooks/redux';
 
 export const ScoreboardPage = () => {
@@ -42,11 +42,7 @@ export const ScoreboardPage = () => {
         <div style={{ padding: '20px' }}>
           <h1 style={{ marginBottom: '20px', fontSize: '24px', fontWeight: 600 }}>Scoreboard</h1>
           {!currentMatch ? (
-            <EmptyState
-              title="No Active Match"
-              message="Waiting for GSI data from Dota Underlords..."
-              showSpinner
-            />
+            <NoMatchState />
           ) : (
             <ScoreboardTable 
               players={players || []} 

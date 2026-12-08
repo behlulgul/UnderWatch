@@ -45,14 +45,14 @@ const GRADIENT_PRESETS: { [key: string]: HealthColorConfig } = {
 
 const TYPOGRAPHY_PRESETS = {
   default: {
-    fontFamily: 'Segoe UI, Tahoma, Geneva, Verdana, sans-serif',
+    fontFamily: 'Rajdhani, Inter Variable, sans-serif',
     fontSize: '32px',
     fontWeight: 'bold',
     fontStyle: 'normal',
     textShadow: '0 0 3px #000'
   },
   minimalist: {
-    fontFamily: 'Arial, sans-serif',
+    fontFamily: 'Inter Variable, sans-serif',
     fontSize: '24px',
     fontWeight: '500',
     fontStyle: 'normal',

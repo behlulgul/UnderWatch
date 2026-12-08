@@ -42,7 +42,7 @@
 
 .hero-filters__search-input:focus {
   outline: none;
-  border-color: var(--accent-color, #5865f2);
+  border-color: var(--accent-color, var(--brand));
 }
 
 .hero-filters__search-input::placeholder {
@@ -73,7 +73,7 @@
 
 .hero-filters__select:focus {
   outline: none;
-  border-color: var(--accent-color, #5865f2);
+  border-color: var(--accent-color, var(--brand));
 }
 
 .hero-filters__tier-filter,
@@ -119,10 +119,10 @@
 }
 
 .hero-filters__mode-button--active {
-  color: var(--accent-color, #5865f2);
-  border-color: var(--accent-color, #5865f2);
+  color: var(--accent-color, var(--brand));
+  border-color: var(--accent-color, var(--brand));
   background: rgba(202, 202, 202, 0.1);
-  text-shadow: 0 0 6px var(--accent-color, #5865f2), 0 0 8px var(--accent-color, #5865f2);
+  text-shadow: 0 0 6px var(--accent-color, var(--brand)), 0 0 8px var(--accent-color, var(--brand));
 }
 
 .hero-filters__mode-button--active:hover {
@@ -164,8 +164,8 @@
   background: transparent;
   border: none;
   font-weight: bold;
-  color: var(--accent-color, #5865f2);
-  text-shadow: 0 0 6px var(--accent-color, #5865f2), 0 0 8px var(--accent-color, #5865f2);
+  color: var(--accent-color, var(--brand));
+  text-shadow: 0 0 6px var(--accent-color, var(--brand)), 0 0 8px var(--accent-color, var(--brand));
   transition: color 0.2s, text-shadow 0.2s;
 }
 
@@ -303,7 +303,7 @@
 }
 
 .hero-filters__view-button--active {
-  background: var(--accent-color, #5865f2);
+  background: var(--accent-color, var(--brand));
   color: #ffffff;
 }
 

@@ -31,7 +31,7 @@ export const AboutSettings = () => {
                 fontWeight: 700,
                 margin: '0 0 8px 0'
               }}>
-                Underlords GSI Unified
+                Underwatch
               </h3>
               <p style={{
                 color: 'var(--text-secondary, #b9bbbe)',
@@ -117,8 +117,8 @@ export const AboutSettings = () => {
                 transition: 'all 0.15s ease'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#5865f2';
-                e.currentTarget.style.background = 'rgba(88, 101, 242, 0.1)';
+                e.currentTarget.style.borderColor = 'var(--brand)';
+                e.currentTarget.style.background = 'rgba(242, 181, 68, 0.1)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = 'var(--border-color)';
@@ -149,8 +149,8 @@ export const AboutSettings = () => {
                 transition: 'all 0.15s ease'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#5865f2';
-                e.currentTarget.style.background = 'rgba(88, 101, 242, 0.1)';
+                e.currentTarget.style.borderColor = 'var(--brand)';
+                e.currentTarget.style.background = 'rgba(242, 181, 68, 0.1)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = 'var(--border-color)';
@@ -181,8 +181,8 @@ export const AboutSettings = () => {
                 transition: 'all 0.15s ease'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#5865f2';
-                e.currentTarget.style.background = 'rgba(88, 101, 242, 0.1)';
+                e.currentTarget.style.borderColor = 'var(--brand)';
+                e.currentTarget.style.background = 'rgba(242, 181, 68, 0.1)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = 'var(--border-color)';
@@ -239,7 +239,7 @@ export const AboutSettings = () => {
                 borderRadius: '4px',
                 color: 'var(--text-color)',
                 fontSize: '12px',
-                fontFamily: 'monospace',
+                fontFamily: 'var(--font-mono)',
                 wordBreak: 'break-all'
               }}>
                 localStorage.getItem('appSettings')

@@ -3,6 +3,10 @@
 venv/
 env/
 
+# Packaged exe build output
+build/
+release/
+
 # Frontend directory
 frontend_old/
 dev_log_img/gif

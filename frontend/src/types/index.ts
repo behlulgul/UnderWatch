@@ -220,6 +220,18 @@ export interface ApiHealthResponse {
   gsi_endpoint: string;
 }
 
+export interface SetupStatus {
+  underlords_found: boolean;
+  underlords_path: string | null;
+  config_dir: string | null;
+  config_installed: boolean;
+  config_files: string[];
+  config_filename: string;
+  config_content: string;
+  gsi_data_received: boolean;
+  last_gsi_update: string | null;
+}
+
 // WebSocket event types
 export interface WebSocketEvents {
   connection_response: { status: string };

@@ -1,6 +1,7 @@
 .scoreboard-table {
   background-color: var(--primary-color);
-  border-radius: 0;
+  border-radius: var(--radius);
+  font-family: var(--font-display);
   overflow: hidden;
   box-shadow: 0 6px 24px rgba(0,0,0,0.25);
   width: fit-content;

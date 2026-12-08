@@ -171,51 +171,21 @@
   box-shadow: none;
 }
 
-.build-manager__button--primary {
-  background: rgba(46, 204, 64, 0.2);
-  color: #2ecc40;
-  border-color: rgba(46, 204, 64, 0.3);
-  font-weight: 700;
-  text-shadow: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  letter-spacing: 0.5px;
-}
-
 .build-manager__button--primary:not(:disabled) {
-  background: rgba(46, 204, 64, 0.2);
-  color: #2ecc40;
+  background: var(--brand-gradient);
+  color: #1a1206;
+  border-color: rgba(255, 210, 122, 0.6);
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(242, 181, 68, 0.25);
 }
 
 .build-manager__button--primary:hover:not(:disabled) {
-  background: rgba(46, 204, 64, 0.25);
-  border-color: #2ecc40;
-  color: #ffffff;
-  box-shadow: 
-    0 0 8px rgba(46, 204, 64, 0.8),
-    0 0 16px rgba(46, 204, 64, 0.6),
-    0 0 24px rgba(46, 204, 64, 0.4),
-    0 2px 4px rgba(0, 0, 0, 0.2);
-  filter: none;
-  transform: none;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-}
-
-.build-manager__button--primary:disabled {
-  background: rgba(128, 128, 128, 0.4);
-  color: rgba(255, 255, 255, 0.6);
-  border-color: rgba(128, 128, 128, 0.3);
-}
-
-.build-manager__button--primary:hover:not(:disabled) {
-  background: #27ae60;
-  filter: none;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-  transform: translateY(-1px);
+  filter: brightness(1.07);
+  box-shadow: 0 6px 20px rgba(242, 181, 68, 0.35);
 }
 
 .build-manager__button--primary:active:not(:disabled) {
   filter: brightness(0.95);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .build-manager__button--primary:disabled {

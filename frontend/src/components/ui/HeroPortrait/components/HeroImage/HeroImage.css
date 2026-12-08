@@ -1,8 +1,8 @@
 .hero-image {
   display: block;
   object-fit: cover;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
+  /* Portraits are taller than wide; keep the face in square slots */
+  object-position: center 20%;
 }
 
 .hero-image--small {

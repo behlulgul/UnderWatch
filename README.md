@@ -1,10 +1,24 @@
-# Underlords GSI Unified
+# Underwatch
 
-A real-time scoreboard and match tracker for Dota Underlords using the Game State Integration (GSI) API.
+**Underwatch** is a real-time companion for Dota Underlords: live scoreboard, shop odds, AI build advice and match history, powered by the game's Game State Integration (GSI) API.
+
+> Based on [Johannes-T-E/dota-underlords_game-state-interface](https://github.com/Johannes-T-E/dota-underlords_game-state-interface).
 
 ![Development Log - October 23, 2025](dev_log_img/2025-11-26.png)
 
 *Real-time match tracking with live player stats, WebSocket updates, and comprehensive game state monitoring*
+
+## Quick Start (players)
+
+1. **Get the app:** download `Underwatch.exe`, or build it yourself by double-clicking `build_exe.bat` (needs [Python](https://www.python.org/downloads/) and [Node.js](https://nodejs.org/) once, for building only). The exe is created in `release\`.
+2. **Double-click `Underwatch.exe`.** It will:
+   - find your Dota Underlords install through Steam and set up Game State Integration automatically,
+   - open the dashboard in your browser (`http://localhost:3000`).
+3. **Start Dota Underlords** (restart it if it was already open) and join a match - stats appear live.
+
+Keep the Underwatch window open while you play; close it to stop. Your match history is saved in `%LOCALAPPDATA%\Underwatch`.
+
+If the game can't be found automatically, the dashboard shows step-by-step manual setup with a one-click "Copy config" button. The config file goes in `<Steam library>\steamapps\common\Underlords\game\dac\cfg\gamestate_integration\` and must point to `http://localhost:3000/upload`.
 
 ## Features
 
@@ -43,6 +57,8 @@ A real-time scoreboard and match tracker for Dota Underlords using the Game Stat
 - React Router DOM 7.9.4 (navigation)
 - Socket.IO Client 4.8.1 (WebSocket)
 - Vite 7.1.7 (build tool)
+- Lucide icons, Inter / Rajdhani / JetBrains Mono fonts (bundled via Fontsource, works offline)
+- Design tokens (colors, radii, shadows, fonts) in `frontend/src/styles/globals.css`
 
 ## Setup
 
@@ -119,10 +135,23 @@ python -m backend.app
 
 Open `http://localhost:3000` in your browser.
 
+### One-Click Launcher / Exe
+
+`launcher.py` runs production mode, installs the game's GSI config if missing, and opens the browser:
+
+```bash
+cd frontend && npm run build && cd ..
+uv run python launcher.py            # add --no-browser to skip opening the browser
+```
+
+`build_exe.ps1` (or `build_exe.bat`) builds the frontend and packages everything with PyInstaller into `release\Underwatch.exe`.
+
+Environment overrides: `UNDERLORDS_DATA_DIR` (database/.env location; defaults to the repo root from source and `%LOCALAPPDATA%\Underwatch` for the exe) and `UNDERLORDS_PATH` (Underlords install folder, if auto-detection fails).
+
 ## Project Structure
 
 ```
-underlords_gsi_unified/
+underwatch/
 ├── backend/                    # Python backend
 │   ├── __init__.py
 │   ├── app.py                  # Main application entry point
@@ -132,7 +161,11 @@ underlords_gsi_unified/
 │   ├── gsi_handler.py          # GSI data processing, validation, and DB writer thread
 │   ├── change_detector.py      # Change detection system
 │   ├── routes.py               # API routes, build endpoints, and WebSocket handlers
+│   ├── gsi_setup.py            # Finds Underlords via Steam and installs the GSI config
+│   ├── paths.py                # Resource/data paths (source vs packaged exe)
 │   └── utils.py                # Utility functions
+├── launcher.py                 # One-click launcher (exe entry point)
+├── build_exe.ps1 / .bat        # Builds release\Underwatch.exe
 ├── frontend/                   # React frontend
 │   ├── src/
 │   │   ├── components/         # Shared React components
@@ -189,7 +222,7 @@ underlords_gsi_unified/
 │   │   ├── App.tsx             # Main App component with routing
 │   │   └── main.tsx            # Entry point
 │   ├── public/                 # Static assets and game data
-│   │   ├── icons/              # Hero, item, and UI icons
+│   │   ├── icons/              # Hero, item, and UI icons (hero_portraits/ from the Dota Underlords Fandom wiki)
 │   │   ├── underlords_heroes.json    # Hero data
 │   │   ├── items.json                # Item data
 │   │   ├── synergy_keyword_mappings.json  # Synergy mappings
@@ -408,6 +441,10 @@ The Settings drawer slides in as an overlay panel with category-based navigation
 ### System
 - `GET /api/status` - System status and active match information
 - `GET /api/health` - Health check with database and queue status
+
+### Setup
+- `GET /api/setup/status` - Underlords install/GSI config detection and whether game data has been received
+- `POST /api/setup/install-gsi` - Write the GSI config into the Underlords install folder
 
 ### Matches
 - `GET /api/matches` - List all matches

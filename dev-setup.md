@@ -6,7 +6,7 @@
 
 **Terminal 1 - Backend:**
 ```bash
-python app.py
+python -m backend.app
 ```
 
 **Terminal 2 - Frontend:**
@@ -31,10 +31,15 @@ $env:PRODUCTION="true"  # On Windows PowerShell
 # OR  
 export PRODUCTION=true  # On Linux/Mac
 
-python app.py
+python -m backend.app
 ```
 
 Then open http://localhost:3000 in your browser.
+
+### Option 3: One-Click Launcher / Exe
+
+`python launcher.py` does the production run for you (installs the game's GSI config, opens the browser).
+Double-click `build_exe.bat` to package it as `release\Underwatch.exe`.
 
 ## First Time Setup
 

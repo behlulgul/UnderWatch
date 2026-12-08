@@ -10,6 +10,7 @@ import type { HeroData } from '@/utils/heroHelpers';
 import type { HeroesData } from '@/utils/heroHelpers';
 import './HeroTable.css';
 import '@/components/ui/SynergyDisplay/synergy-colors.css';
+import { getHeroName } from '@/utils/heroHelpers';
 
 export interface HeroTableProps {
   heroes: HeroData[];
@@ -220,9 +221,7 @@ export const HeroTable = ({ heroes, heroesData, selectedRank = 0, className = ''
         </thead>
         <tbody>
           {sortedHeroes.map(hero => {
-            const heroName = hero.displayName?.replace('#dac_hero_name_', '').replace(/_/g, ' ') ||
-              hero.dota_unit_name?.replace('npc_dota_hero_', '').replace(/_/g, ' ') ||
-              'Unknown';
+            const heroName = getHeroName(hero);
             const synergies = (hero.keywords || [])
               .map(keyword => {
                 const synergyName = getSynergyNameByKeyword(keyword);

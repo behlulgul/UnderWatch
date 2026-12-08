@@ -29,12 +29,12 @@
 
 .icon-radio:hover:not(.icon-radio--disabled) .icon-radio__content {
   background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(88, 101, 242, 0.5);
+  border-color: rgba(242, 181, 68, 0.5);
 }
 
 .icon-radio--checked .icon-radio__content {
-  background: rgba(88, 101, 242, 0.15);
-  border-color: #5865f2;
+  background: rgba(242, 181, 68, 0.15);
+  border-color: var(--brand);
 }
 
 .icon-radio__icon {
@@ -61,7 +61,7 @@
 }
 
 .icon-radio__input:focus-visible + .icon-radio__content {
-  outline: 2px solid #5865f2;
+  outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 

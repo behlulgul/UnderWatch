@@ -5,6 +5,7 @@ import synergyStyles from '@/components/ui/SynergyDisplay/data/synergy-styles.js
 import synergyIconMap from '@/components/ui/SynergyDisplay/data/synergy-icon-map.json';
 import type { HeroesData, HeroData } from '@/utils/heroHelpers';
 import './HeroItem.css';
+import { getHeroName } from '@/utils/heroHelpers';
 
 export interface HeroItemProps {
   hero: HeroData;
@@ -57,12 +58,7 @@ export const HeroItem = ({
 }: HeroItemProps) => {
   const tierColor = getTierColor(hero.draftTier || 1);
   
-  // Extract hero name from dota_unit_name (e.g., "npc_dota_hero_alchemist" -> "alchemist")
-  const heroName = hero.dota_unit_name
-    .replace('npc_dota_hero_', '')
-    .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
+  const heroName = getHeroName(hero);
   
   const handleDragStart = (e: React.DragEvent) => {
     if (onDragStart) {

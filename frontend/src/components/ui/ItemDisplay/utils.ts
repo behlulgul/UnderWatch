@@ -1,4 +1,5 @@
 import type { ItemData, ItemsData } from '@/utils/itemHelpers';
+import { ITEM_NAMES } from '@/utils/itemNames';
 import type { ItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
 export type { ItemData } from '@/utils/itemHelpers';
 export type { ItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
@@ -19,19 +20,19 @@ export function getItemIconPath(iconName: string): string {
 
 /**
  * Get localized item name
- * Handles both DAC_Item_{itemId} format and #dac_item_* format
+ * Uses the official English name table first, then localization tokens, then a readable form of the key.
  */
 export function getItemName(
   itemId: number,
   displayName: string | undefined,
   itemsLocalization: ItemsLocalization | null
 ): string {
+  if (ITEM_NAMES[itemId]) {
+    return ITEM_NAMES[itemId];
+  }
+
   if (!itemsLocalization) {
-    // Fallback: format displayName or use itemId
-    if (displayName && !displayName.startsWith('#')) {
-      return displayName;
-    }
-    return `Item ${itemId}`;
+    return fallbackItemName(itemId, displayName);
   }
 
   const tokens = itemsLocalization.lang?.Tokens || {};
@@ -55,11 +56,24 @@ export function getItemName(
     }
   }
 
-  // Fallback: format displayName or use itemId
+  return fallbackItemName(itemId, displayName);
+}
+
+/** "#dac_item_vitality_booster_rot1" -> "Vitality Booster" */
+function fallbackItemName(itemId: number, displayName: string | undefined): string {
   if (displayName && !displayName.startsWith('#')) {
     return displayName;
   }
-
+  if (displayName) {
+    const words = displayName
+      .replace(/^#dac_item_/, '')
+      .replace(/_(new|rot\d+)$/, '')
+      .split('_')
+      .filter(Boolean);
+    if (words.length) {
+      return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+  }
   return `Item ${itemId}`;
 }
 

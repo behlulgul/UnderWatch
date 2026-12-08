@@ -40,8 +40,8 @@
 
 .hero-detail-page__back-button:hover,
 .hero-detail-page__nav-button:hover {
-  border-color: var(--accent-color, #5865f2);
-  background: rgba(88, 101, 242, 0.1);
+  border-color: var(--accent-color, var(--brand));
+  background: rgba(242, 181, 68, 0.1);
 }
 
 .hero-detail-page__navigation {
@@ -68,9 +68,9 @@
 }
 
 .hero-detail-page__portrait {
-  width: 200px;
+  width: 151px;
   height: 200px;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
 }
 

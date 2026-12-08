@@ -3,6 +3,7 @@ import type { HeroesData, HeroData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import { shopOdds } from '@/utils/poolCalculator';
 import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
+import { getHeroName } from '@/utils/heroHelpers';
 
 // ============================================================
 // Synergy Thresholds — activation tiers per synergy keyword
@@ -537,8 +538,8 @@ export function buildFullTeam(
   const heroLookup = new Map<number, {
     unitId: number; heroName: string; tier: number; keywords: number[];
   }>();
-  for (const [heroKey, hd] of Object.entries(heroesData.heroes)) {
-    const name = hd.displayName?.replace('#dac_hero_name_', '') || heroKey;
+  for (const hd of Object.values(heroesData.heroes)) {
+    const name = getHeroName(hd);
     heroLookup.set(hd.id, { unitId: hd.id, heroName: name, tier: hd.draftTier, keywords: hd.keywords || [] });
   }
 

@@ -156,7 +156,7 @@
 
 /* Match ID Code */
 .match-id-code {
-    font-family: 'Consolas', 'Monaco', monospace;
+    font-family: var(--font-mono);
     font-size: 10px;
     color: var(--gold-color);
     background: rgba(245, 201, 92, 0.1);

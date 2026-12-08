@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import type { HeroesData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
+import { getHeroName } from '@/utils/heroHelpers';
 import {
   scoreTeamWithPower,
   buildRecommendation,
@@ -126,7 +127,7 @@ export function useTeamExplorer(
       if (h.draftTier < 1 || h.draftTier > 5) continue; // Only real heroes (tier 1-5)
       lookup.set(h.id, {
         unitId: h.id,
-        heroName: h.displayName?.replace('#dac_hero_name_', '') || key,
+        heroName: getHeroName(h),
         tier: h.draftTier,
         keywords: h.keywords,
       });

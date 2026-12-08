@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { SynergyPoolBarChart } from '@/components/charts/SynergyPoolBarChart';
-import { EmptyState } from '@/components/shared';
+import { EmptyState, NoMatchState } from '@/components/shared';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { calculatePoolCounts } from '@/utils/poolCalculator';
@@ -38,11 +38,7 @@ export const HeroPoolStatsPage = () => {
           </div>
           {!currentMatch ? (
             <div className="hero-pool-stats-page__empty">
-              <EmptyState
-                title="No Active Match"
-                message="Waiting for GSI data from Dota Underlords..."
-                showSpinner
-              />
+              <NoMatchState />
             </div>
           ) : synergyPoolStats.length === 0 ? (
             <div className="hero-pool-stats-page__empty">

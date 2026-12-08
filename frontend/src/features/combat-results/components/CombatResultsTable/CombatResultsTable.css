@@ -68,7 +68,7 @@
   border-radius: 4px;
   color: var(--accent-color);
   font-size: 16px;
-  font-family: 'Courier New', monospace;
+  font-family: var(--font-mono);
   font-weight: 600;
   min-width: 60px;
   text-align: center;
@@ -317,7 +317,7 @@
 }
 
 .combat-results-table__timer-label {
-  font-family: 'Courier New', monospace;
+  font-family: var(--font-mono);
   font-weight: 700;
   font-size: 14px;
   color: var(--accent-color);

@@ -10,6 +10,7 @@ import type { PrivatePlayerState, PlayerState, Unit } from '@/types';
 import type { HeroesData } from '@/utils/heroHelpers';
 import { calculatePoolCounts } from '@/utils/poolCalculator';
 import './ShopDisplay.css';
+import { getHeroNameById } from '@/utils/heroHelpers';
 
 export interface OwnedUpgradeState {
   ownedCount: number;
@@ -74,23 +75,7 @@ const TIER_COLORS_MAP: Record<number, { primary: string; secondary: string }> = 
  * Extract display name from dota_unit_name
  */
 function getHeroDisplayName(unitId: number, heroesData: HeroesData | null): string {
-  if (!heroesData || !heroesData.heroes) return 'Unknown';
-  
-  for (const [, heroData] of Object.entries(heroesData.heroes)) {
-    if (heroData.id === unitId) {
-      if (heroData.dota_unit_name) {
-        return heroData.dota_unit_name
-          .replace('npc_dota_hero_', '')
-          .split('_')
-          .map((word: string) => word.charAt(0).toUpperCase() + word.slice(1))
-          .join(' ');
-      }
-      if (heroData.displayName && heroData.displayName.startsWith('#dac_hero_name_')) {
-        return heroData.displayName.replace('#dac_hero_name_', '').replace(/_/g, ' ');
-      }
-    }
-  }
-  return 'Unknown';
+  return getHeroNameById(unitId, heroesData);
 }
 
 /** Exclude underlords and contraptions when counting owned units (same as scoreboard roster/bench). */

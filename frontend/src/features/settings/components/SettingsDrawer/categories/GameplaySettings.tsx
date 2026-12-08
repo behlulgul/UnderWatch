@@ -180,9 +180,9 @@ export const GameplaySettings = () => {
                     gap: '12px',
                     padding: '10px 12px',
                     background: isChecked
-                      ? 'rgba(88, 101, 242, 0.1)' 
+                      ? 'rgba(242, 181, 68, 0.1)' 
                       : 'rgba(255, 255, 255, 0.02)',
-                    border: `2px solid ${isChecked ? '#5865f2' : 'var(--border-color)'}`,
+                    border: `2px solid ${isChecked ? 'var(--brand)' : 'var(--border-color)'}`,
                     borderRadius: '6px',
                     transition: 'all 0.15s ease'
                   }}
@@ -198,7 +198,7 @@ export const GameplaySettings = () => {
                     </div>
                     {col.recommended && (
                       <div style={{ 
-                        color: '#5865f2', 
+                        color: 'var(--brand)', 
                         fontSize: '11px',
                         fontWeight: 600 
                       }}>

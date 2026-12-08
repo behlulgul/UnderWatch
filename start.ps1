@@ -1,11 +1,11 @@
 # ============================================================
-# Dota Underlords Helper - Clean Start Script
+# Underwatch - Clean Start Script (development)
 # Kills zombie processes, then launches backend + frontend
 # Usage: powershell -ExecutionPolicy Bypass -File start.ps1
 # ============================================================
 
 Write-Host ""
-Write-Host "=== Dota Underlords Helper - Clean Start ===" -ForegroundColor Cyan
+Write-Host "=== Underwatch - Clean Start ===" -ForegroundColor Cyan
 
 # 1. Kill any existing backend (python on port 3000)
 Write-Host ""
