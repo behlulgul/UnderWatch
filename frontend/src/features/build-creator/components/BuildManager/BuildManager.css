@@ -7,6 +7,10 @@
 }
 
 .build-manager__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border-color);
 }
@@ -219,11 +223,77 @@
 }
 
 .build-manager__list-header {
-  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--border-color);
   font-size: 12px;
   font-weight: bold;
   color: var(--text-color-secondary);
+}
+
+.build-manager__list-header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.build-manager__select-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.build-manager__select-box {
+  width: 15px;
+  height: 15px;
+  margin: 0 8px 0 0;
+  cursor: pointer;
+  accent-color: var(--brand);
+}
+
+.build-manager__select-all .build-manager__select-box {
+  margin: 0;
+}
+
+.build-manager__list-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.build-manager__list-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.build-manager__list-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.build-manager__list-action--delete {
+  border-color: rgba(255, 68, 68, 0.4);
+  color: #ff6666;
+}
+
+.build-manager__list-action--delete:hover:not(:disabled) {
+  background: rgba(255, 68, 68, 0.15);
+}
+
+.build-manager__list-item--selected {
+  border-color: rgba(255, 68, 68, 0.55);
+  background: rgba(255, 68, 68, 0.08);
 }
 
 .build-manager__list-content {
@@ -320,3 +390,128 @@
   white-space: nowrap;
 }
 
+
+/* Build guide fields */
+.build-manager__guide {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.build-manager__guide > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-color);
+  user-select: none;
+}
+
+.build-manager__guide[open] > summary {
+  margin-bottom: 10px;
+}
+
+.build-manager__guide-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.build-manager__guide-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-color-secondary, var(--text-muted));
+}
+
+.build-manager__guide-grid .build-manager__input,
+.build-manager__guide .build-manager__input {
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.build-manager__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.build-manager__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  color: var(--text-color);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.build-manager__chip:hover {
+  border-color: var(--lose-streak-color);
+}
+
+.build-manager__hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* List: tier badge, pin, tags */
+.build-manager__list-item--featured {
+  border-color: rgba(242, 181, 68, 0.55);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.build-manager__tier {
+  display: inline-block;
+  min-width: 18px;
+  margin-right: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  color: #111;
+}
+
+.build-manager__tier--s { background: #f2b544; }
+.build-manager__tier--a { background: #7ccf6b; }
+.build-manager__tier--b { background: #6ea8e8; }
+
+.build-manager__pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 3px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.build-manager__pin:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.build-manager__pin--active {
+  color: var(--brand);
+  opacity: 1;
+}
+
+.build-manager__list-item-tags {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}

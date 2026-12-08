@@ -1,0 +1,475 @@
+import {
+  BUILD_DIFFICULTIES,
+  BUILD_PLAYSTYLES,
+  BUILD_TIERS,
+  UNDERLORDS,
+  type Build,
+  type BuildUnit,
+} from '@/types';
+import { HERO_NAMES, getHeroName, type HeroData, type HeroesData } from '@/utils/heroHelpers';
+import { ITEM_NAMES } from '@/utils/itemNames';
+import { MAX_BUILD_UNITS } from '@/utils/buildHelpers';
+import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
+
+/**
+ * Build import format (what ChatGPT is asked to produce):
+ *
+ * {
+ *   "builds": [
+ *     {
+ *       "name": "Warrior Knights",
+ *       "description": "Short game plan",
+ *       "tier": "S", "difficulty": "Medium", "playstyle": "Aggressive",
+ *       "underlord": "Hobgen",
+ *       "items": ["Blink Dagger", "Mekansm"],
+ *       "heroes": [
+ *         { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true },
+ *         "Lich"
+ *       ],
+ *       "flexible": ["Slardar"]
+ *     }
+ *   ]
+ * }
+ *
+ * - row: 1 = front line (closest to the enemy) ... 4 = back line. col: 1-8 (left to right).
+ * - stars is the target star level. row/col/stars and all build-guide fields are optional;
+ *   heroes without a position are placed automatically (front rows first).
+ * - A single build object or a plain array of builds is accepted too, as is JSON wrapped in prose or ``` fences.
+ */
+
+export const BOARD_ROWS = 4;
+export const BOARD_COLS = 8;
+
+// Common nicknames that don't match the official name or the internal unit name.
+const HERO_ALIASES: Record<string, string> = {
+  am: 'Anti-Mage',
+  bh: 'Bounty Hunter',
+  cm: 'Crystal Maiden',
+  pa: 'Phantom Assassin',
+  sd: 'Shadow Demon',
+  venge: 'Vengeful Spirit',
+  bb: 'Bristleback',
+  ck: 'Chaos Knight',
+  lc: 'Legion Commander',
+  np: "Nature's Prophet",
+  furion: "Nature's Prophet",
+  prophet: "Nature's Prophet",
+  qop: 'Queen of Pain',
+  sb: 'Spirit Breaker',
+  wr: 'Windranger',
+  windrunner: 'Windranger',
+  bm: 'Beastmaster',
+  naix: 'Lifestealer',
+  omni: 'Omniknight',
+  ss: 'Shadow Shaman',
+  tb: 'Terrorblade',
+  treant: 'Treant Protector',
+  dp: 'Death Prophet',
+  ld: 'Lone Druid',
+  potm: 'Mirana',
+  pango: 'Pangolier',
+  ta: 'Templar Assassin',
+  tide: 'Tidehunter',
+  dk: 'Dragon Knight',
+  fv: 'Faceless Void',
+  faceless: 'Faceless Void',
+  kotl: 'Keeper of the Light',
+  keeper: 'Keeper of the Light',
+  troll: 'Troll Warlord',
+  wk: 'Wraith King',
+  skeletonking: 'Wraith King',
+  magnataur: 'Magnus',
+  doombringer: 'Doom',
+};
+
+const normalize = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Heroes that can be placed in a build (excludes underlords, contraptions and items). */
+export const getBuildableHeroes = (heroesData: HeroesData | null): HeroData[] => {
+  if (!heroesData?.heroes) return [];
+  const seen = new Set<number>();
+  return Object.values(heroesData.heroes).filter((h) => {
+    if (!h.keywords?.length || h.id >= 1000 || seen.has(h.id)) return false;
+    seen.add(h.id);
+    return true;
+  });
+};
+
+/** Returns a resolver that maps a free-form hero name to a unit id (or null). */
+export const createHeroResolver = (heroesData: HeroesData | null) => {
+  const heroes = getBuildableHeroes(heroesData);
+  const byName = new Map<string, number>();
+  const add = (name: string | undefined, id: number) => {
+    const key = name ? normalize(name) : '';
+    if (key && !byName.has(key)) byName.set(key, id);
+  };
+
+  for (const h of heroes) {
+    add(getHeroName(h), h.id);
+    add(HERO_NAMES[h.id], h.id);
+    add(h.dota_unit_name?.replace(/^npc_dota_hero_/, ''), h.id);
+  }
+  const idByOfficialName = new Map(heroes.map((h) => [normalize(getHeroName(h)), h.id]));
+  for (const [alias, official] of Object.entries(HERO_ALIASES)) {
+    const id = idByOfficialName.get(normalize(official));
+    if (id !== undefined) add(alias, id);
+  }
+
+  return (rawName: string): number | null => {
+    const key = normalize(rawName);
+    if (!key) return null;
+    const exact = byName.get(key);
+    if (exact !== undefined) return exact;
+    // Unique partial match, e.g. "Treant Prot" -> Treant Protector, "Keeper of Light" -> Keeper of the Light.
+    const candidates = new Set<number>();
+    for (const [name, id] of byName) {
+      if ((key.length >= 3 && name.startsWith(key)) || (name.length >= 4 && key.startsWith(name))) {
+        candidates.add(id);
+      }
+    }
+    return candidates.size === 1 ? ([...candidates][0] ?? null) : null;
+  };
+};
+
+/** Pull the JSON value out of a ChatGPT answer (handles ``` fences and surrounding text). */
+export const extractJson = (text: string): unknown => {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error('Paste the builds first.');
+
+  const candidates: string[] = [];
+  const fence = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let match: RegExpExecArray | null;
+  while ((match = fence.exec(trimmed))) {
+    if (match[1]) candidates.push(match[1]);
+  }
+  candidates.push(trimmed);
+  const firstBrace = trimmed.search(/[[{]/);
+  if (firstBrace >= 0) {
+    const closing = trimmed[firstBrace] === '{' ? '}' : ']';
+    const last = trimmed.lastIndexOf(closing);
+    if (last > firstBrace) candidates.push(trimmed.slice(firstBrace, last + 1));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      // Tolerate trailing commas, which chat models occasionally produce.
+      return JSON.parse(candidate.trim().replace(/,\s*([}\]])/g, '$1'));
+    } catch {
+      // try the next candidate
+    }
+  }
+  throw new Error('Could not read the text as JSON. Ask ChatGPT to answer with only the JSON block.');
+};
+
+const toInt = (value: unknown): number | null => {
+  if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value);
+  if (typeof value === 'string') {
+    const n = parseInt(value, 10);
+    return Number.isNaN(n) ? null : n;
+  }
+  return null;
+};
+
+const toBool = (value: unknown): boolean =>
+  value === true || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+
+/** Accepts a JSON array of strings or a comma-separated string. */
+const toStringList = (value: unknown): string[] => {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  return raw.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean);
+};
+
+/** Case-insensitive match against a fixed option list ("s tier" -> "S", "aggro" stays unmatched). */
+const matchOption = <T extends string>(value: unknown, options: readonly T[]): T | null => {
+  if (typeof value !== 'string') return null;
+  const key = normalize(value.replace(/\btier\b/i, ''));
+  return options.find((o) => normalize(o) === key) ?? null;
+};
+
+const ITEM_NAME_BY_KEY = new Map(Object.values(ITEM_NAMES).map((name) => [normalize(name), name]));
+
+type BuildMeta = Pick<Build, 'tier' | 'difficulty' | 'playstyle' | 'underlord' | 'items' | 'flexibleHeroes'>;
+
+const parseBuildMeta = (
+  obj: Record<string, unknown>,
+  resolveHero: (name: string) => number | null,
+  unitIds: Set<number>,
+  warnings: string[]
+): BuildMeta => {
+  const meta: BuildMeta = {};
+
+  const pick = <T extends string>(field: string, options: readonly T[]): T | undefined => {
+    if (obj[field] === undefined || obj[field] === null || obj[field] === '') return undefined;
+    const matched = matchOption(obj[field], options);
+    if (!matched) warnings.push(`${field} "${String(obj[field])}" is not one of ${options.join(' / ')} - ignored.`);
+    return matched ?? undefined;
+  };
+  meta.tier = pick('tier', BUILD_TIERS);
+  meta.difficulty = pick('difficulty', BUILD_DIFFICULTIES);
+  meta.playstyle = pick('playstyle', BUILD_PLAYSTYLES);
+
+  if (typeof obj.underlord === 'string' && obj.underlord.trim()) {
+    const key = normalize(obj.underlord);
+    const underlord = UNDERLORDS.find((u) => key.startsWith(normalize(u)));
+    if (underlord) meta.underlord = underlord;
+    else warnings.push(`Unknown underlord "${obj.underlord}" (use ${UNDERLORDS.join(' / ')}) - ignored.`);
+  }
+
+  const items = toStringList(obj.items).map((item) => {
+    const canonical = ITEM_NAME_BY_KEY.get(normalize(item));
+    if (!canonical) warnings.push(`Item "${item}" not recognised - kept as written.`);
+    return canonical ?? item;
+  });
+  if (items.length) meta.items = [...new Set(items)];
+
+  const flexible: number[] = [];
+  for (const name of toStringList(obj.flexible ?? obj.flexibleHeroes ?? obj.alternatives)) {
+    const id = resolveHero(name);
+    if (id === null) warnings.push(`Unknown flexible hero "${name}" - skipped.`);
+    else if (!unitIds.has(id) && !flexible.includes(id)) flexible.push(id);
+  }
+  if (flexible.length) meta.flexibleHeroes = flexible;
+
+  for (const key of Object.keys(meta) as (keyof BuildMeta)[]) {
+    if (meta[key] === undefined) delete meta[key];
+  }
+  return meta;
+};
+
+// Auto-placement order: front row first, centre columns first.
+const COLUMN_ORDER = [3, 4, 2, 5, 1, 6, 0, 7];
+
+export interface ImportedBuildPreview {
+  build: Build;
+  warnings: string[];
+}
+
+export interface BuildImportResult {
+  builds: ImportedBuildPreview[];
+  errors: string[];
+}
+
+const parseBuild = (
+  raw: unknown,
+  index: number,
+  resolveHero: (name: string) => number | null,
+  makeId: () => string
+): { preview?: ImportedBuildPreview; error?: string } => {
+  const label = `Build ${index + 1}`;
+  if (!raw || typeof raw !== 'object') return { error: `${label}: not an object.` };
+  const obj = raw as Record<string, unknown>;
+
+  const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : label;
+  const description =
+    typeof obj.description === 'string' && obj.description.trim() ? obj.description.trim() : undefined;
+  const heroList = obj.heroes ?? obj.units ?? obj.team;
+  if (!Array.isArray(heroList) || heroList.length === 0) {
+    return { error: `${name}: "heroes" list is missing or empty.` };
+  }
+
+  const warnings: string[] = [];
+  const taken = new Set<string>();
+  const placed: BuildUnit[] = [];
+  const unplaced: { unit_id: number; rank: number; core?: boolean }[] = [];
+  // Build-level "core": ["Tusk", ...] list, as an alternative to per-hero "core": true.
+  const coreIds = new Set(
+    toStringList(obj.core ?? obj.coreHeroes)
+      .map(resolveHero)
+      .filter((id): id is number => id !== null)
+  );
+
+  for (const entry of heroList) {
+    const heroObj = (typeof entry === 'string' ? { hero: entry } : entry) as Record<string, unknown> | null;
+    const heroName = heroObj && (heroObj.hero ?? heroObj.name);
+    if (!heroObj || typeof heroName !== 'string') {
+      warnings.push('Skipped an entry without a hero name.');
+      continue;
+    }
+    const unitId = resolveHero(heroName);
+    if (unitId === null) {
+      warnings.push(`Unknown hero "${heroName}" - skipped.`);
+      continue;
+    }
+    if (placed.length + unplaced.length >= MAX_BUILD_UNITS) {
+      warnings.push(`More than ${MAX_BUILD_UNITS} heroes - "${heroName}" skipped.`);
+      continue;
+    }
+
+    let rank = toInt(heroObj.stars ?? heroObj.star ?? heroObj.rank) ?? 1;
+    if (rank < 1 || rank > 3) {
+      warnings.push(`"${heroName}": stars must be 1-3, using 1.`);
+      rank = 1;
+    }
+
+    const core = toBool(heroObj.core) || coreIds.has(unitId);
+    const extra = core ? { core: true } : {};
+
+    const row = toInt(heroObj.row);
+    const col = toInt(heroObj.col ?? heroObj.column);
+    if (row !== null && col !== null) {
+      const valid = row >= 1 && row <= BOARD_ROWS && col >= 1 && col <= BOARD_COLS;
+      const y = BOARD_ROWS - row;
+      const x = col - 1;
+      if (valid && !taken.has(`${x},${y}`)) {
+        taken.add(`${x},${y}`);
+        placed.push({ unit_id: unitId, position: { x, y }, rank, ...extra });
+        continue;
+      }
+      warnings.push(`"${heroName}": row ${row}, col ${col} is invalid or taken - placed automatically.`);
+    }
+    unplaced.push({ unit_id: unitId, rank, ...extra });
+  }
+
+  for (const unit of unplaced) {
+    let position: { x: number; y: number } | null = null;
+    for (let y = BOARD_ROWS - 1; y >= 0 && !position; y--) {
+      for (const x of COLUMN_ORDER) {
+        if (!taken.has(`${x},${y}`)) {
+          position = { x, y };
+          break;
+        }
+      }
+    }
+    if (!position) break;
+    taken.add(`${position.x},${position.y}`);
+    placed.push({ ...unit, position });
+  }
+
+  if (placed.length === 0) return { error: `${name}: none of the heroes could be recognised.` };
+
+  const meta = parseBuildMeta(obj, resolveHero, new Set(placed.map((u) => u.unit_id)), warnings);
+  const now = new Date().toISOString();
+  return {
+    preview: {
+      build: { id: makeId(), name, description, ...meta, units: placed, createdAt: now, updatedAt: now },
+      warnings,
+    },
+  };
+};
+
+/** Parse pasted text into builds. Never throws; problems are returned as errors/warnings. */
+export const parseBuildImport = (
+  text: string,
+  heroesData: HeroesData | null,
+  makeId: () => string
+): BuildImportResult => {
+  let data: unknown;
+  try {
+    data = extractJson(text);
+  } catch (e) {
+    return { builds: [], errors: [e instanceof Error ? e.message : String(e)] };
+  }
+
+  let rawBuilds: unknown[];
+  if (Array.isArray(data)) {
+    rawBuilds = data;
+  } else if (data && typeof data === 'object' && Array.isArray((data as Record<string, unknown>).builds)) {
+    rawBuilds = (data as { builds: unknown[] }).builds;
+  } else {
+    rawBuilds = [data];
+  }
+
+  const resolveHero = createHeroResolver(heroesData);
+  const result: BuildImportResult = { builds: [], errors: [] };
+  rawBuilds.forEach((raw, i) => {
+    const { preview, error } = parseBuild(raw, i, resolveHero, makeId);
+    if (preview) result.builds.push(preview);
+    if (error) result.errors.push(error);
+  });
+  if (rawBuilds.length === 0) result.errors.push('No builds found in the pasted text.');
+  return result;
+};
+
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
+export interface PlannedImport {
+  /** The build to save. Reuses the id/createdAt/pin of an existing build with the same name. */
+  build: Build;
+  /** Existing build that will be overwritten, if any. */
+  replaces: Build | null;
+  warnings: string[];
+}
+
+/**
+ * Match imported builds to saved builds by name (case-insensitive), so re-importing updates
+ * instead of creating duplicates. Within one import, the last build with a given name wins.
+ */
+export const planBuildImport = (previews: ImportedBuildPreview[], existing: Build[]): PlannedImport[] => {
+  const existingByName = new Map(existing.map((b) => [nameKey(b.name), b]));
+  const byName = new Map<string, PlannedImport>();
+
+  for (const { build, warnings } of previews) {
+    const key = nameKey(build.name);
+    const earlier = byName.get(key);
+    const replaces = existingByName.get(key) ?? null;
+    const planned: PlannedImport = {
+      build: replaces
+        ? { ...build, id: replaces.id, name: replaces.name, createdAt: replaces.createdAt, featured: replaces.featured }
+        : earlier
+          ? { ...build, id: earlier.build.id }
+          : build,
+      replaces,
+      warnings: earlier
+        ? [...warnings, `"${build.name}" appears more than once in the import - the last one is used.`]
+        : warnings,
+    };
+    byName.delete(key); // re-insert so the order follows the last occurrence
+    byName.set(key, planned);
+  }
+  return [...byName.values()];
+};
+
+/** Prompt to paste into ChatGPT so it answers in the import format, using this game's hero list. */
+export const buildChatGptPrompt = (heroesData: HeroesData | null): string => {
+  const byTier = new Map<number, string[]>();
+  for (const hero of getBuildableHeroes(heroesData)) {
+    const synergies = (hero.keywords || [])
+      .map((k) => getSynergyNameByKeyword(k))
+      .filter(Boolean)
+      .join(', ');
+    const line = synergies ? `${getHeroName(hero)} (${synergies})` : getHeroName(hero);
+    const tier = hero.draftTier || 0;
+    byTier.set(tier, [...(byTier.get(tier) ?? []), line]);
+  }
+  const heroLines = [...byTier.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([tier, names]) => `Tier ${tier}: ${names.sort().join('; ')}`)
+    .join('\n');
+
+  return `You are a Dota Underlords expert. Suggest the 5 strongest end-game builds (10 heroes each) for the current patch.
+
+Use ONLY heroes from this list (exact names, alliances in brackets):
+${heroLines}
+
+Underlords: ${UNDERLORDS.join(', ')}
+
+Answer with ONLY one JSON code block in exactly this format, no other text:
+{
+  "builds": [
+    {
+      "name": "Short build name",
+      "description": "2-3 sentences: game plan, early/mid game transition, when to go for it",
+      "tier": "S",
+      "difficulty": "Medium",
+      "playstyle": "Balanced",
+      "underlord": "Hobgen",
+      "items": ["Blink Dagger", "Mekansm"],
+      "heroes": [
+        { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true }
+      ],
+      "flexible": ["Slardar"]
+    }
+  ]
+}
+
+Rules:
+- Exactly 10 heroes per build, each hero at most once per build.
+- "stars": the TARGET star level for the end game (1, 2 or 3), not what you have early.
+- "core": true for the 3-5 heroes the build cannot work without; leave it out for the others.
+- "row": 1 = front line (closest to the enemy, tanks) ... 4 = back line (ranged carries, supports).
+- "col": 1-8 from left to right. Every hero needs a unique row/col pair.
+- "tier": S, A or B. "difficulty": Easy, Medium or Hard. "playstyle": Aggressive, Defensive or Balanced.
+- "underlord": the recommended underlord from the list above.
+- "items": 3-6 key items in priority order (official English item names).
+- "flexible": 2-4 alternative heroes (not already in "heroes") that can replace non-core heroes.`;
+};

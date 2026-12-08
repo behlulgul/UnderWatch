@@ -377,6 +377,9 @@ export const EditablePlayerBoard = ({
                 entindex={getEntindex(index)}
                 tierColors={tierColors}
               />
+              {unit.core && (
+                <span className="editable-player-board__unit-core" title="Core hero">CORE</span>
+              )}
               <button
                 className="editable-player-board__unit-remove"
                 onClick={(e) => handleUnitRemove(e, unit)}

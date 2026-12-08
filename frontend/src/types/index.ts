@@ -225,6 +225,8 @@ export interface SetupStatus {
   underlords_path: string | null;
   config_dir: string | null;
   config_installed: boolean;
+  /** UnderWatch's own config file exists with the current content and no legacy config remains. */
+  config_up_to_date: boolean;
   config_files: string[];
   config_filename: string;
   config_content: string;
@@ -323,10 +325,19 @@ export interface BuildUnit {
     x: number;
     y: number;
   };
-  rank: number;          // 1, 2, or 3 stars
+  rank: number;          // 1, 2, or 3 stars (for builds: the target star level)
   keywords?: number[];   // Synergy keyword IDs
+  core?: boolean;        // Build guide: hero the build depends on
   items?: ItemSlot[];    // Optional items assigned to this unit
 }
+
+export const BUILD_TIERS = ['S', 'A', 'B'] as const;
+export const BUILD_DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
+export const BUILD_PLAYSTYLES = ['Aggressive', 'Defensive', 'Balanced'] as const;
+export const UNDERLORDS = ['Anessix', 'Enno', 'Hobgen', 'Jull'] as const;
+export type BuildTier = (typeof BUILD_TIERS)[number];
+export type BuildDifficulty = (typeof BUILD_DIFFICULTIES)[number];
+export type BuildPlaystyle = (typeof BUILD_PLAYSTYLES)[number];
 
 export interface Build {
   id: string;            // UUID
@@ -335,6 +346,14 @@ export interface Build {
   units: BuildUnit[];
   createdAt: string;     // ISO timestamp
   updatedAt: string;     // ISO timestamp
+  // Optional build-guide info
+  tier?: BuildTier;
+  difficulty?: BuildDifficulty;
+  playstyle?: BuildPlaystyle;
+  underlord?: string;
+  items?: string[];
+  flexibleHeroes?: number[]; // Alternative heroes (unit ids) that can replace non-core heroes
+  featured?: boolean;        // Pinned: listed first and opened by default in the Build Creator
 }
 
 export interface BuildStats {

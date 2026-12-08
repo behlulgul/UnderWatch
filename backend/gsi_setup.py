@@ -12,7 +12,11 @@ from typing import Dict, List, Optional
 from .config import GSI_PORT
 
 CONFIG_FILENAME = 'gamestate_integration_underwatch.cfg'
-GSI_URI = f'http://localhost:{GSI_PORT}/upload'
+# Config files written by earlier versions of this app; replaced by CONFIG_FILENAME to avoid duplicate posts.
+LEGACY_CONFIG_FILENAMES = ('gamestate_integration_helper.cfg',)
+# 127.0.0.1 (not localhost) like the game's built-in sample: "localhost" may resolve to IPv6 ::1,
+# which the IPv4-only server does not accept.
+GSI_URI = f'http://127.0.0.1:{GSI_PORT}/upload'
 UPLOAD_URI_PATTERN = re.compile(rf'"uri"\s+"https?://(localhost|127\.0\.0\.1):{GSI_PORT}/upload/?"', re.IGNORECASE)
 
 CONFIG_CONTENT = f'''"underwatch"
@@ -22,6 +26,11 @@ CONFIG_CONTENT = f'''"underwatch"
     "buffer"        "0.1"
     "throttle"      "0.1"
     "heartbeat"     "30.0"
+    "data"
+    {{
+        "public_player_state"   "1"
+        "private_player_state"  "1"
+    }}
 }}
 '''
 
@@ -103,6 +112,20 @@ def _matching_configs(config_dir: str) -> List[str]:
     return matches
 
 
+def _config_up_to_date(config_dir: str) -> bool:
+    try:
+        with open(os.path.join(config_dir, CONFIG_FILENAME), encoding='utf-8') as f:
+            return f.read() == CONFIG_CONTENT
+    except OSError:
+        return False
+
+
+def _legacy_configs(config_dir: str) -> List[str]:
+    matching = {os.path.normcase(p) for p in _matching_configs(config_dir)}
+    paths = [os.path.join(config_dir, name) for name in LEGACY_CONFIG_FILENAMES]
+    return [p for p in paths if os.path.normcase(p) in matching]
+
+
 def get_setup_status() -> Dict:
     underlords_dir = find_underlords_dir()
     config_dir = config_dir_for(underlords_dir) if underlords_dir else None
@@ -112,6 +135,7 @@ def get_setup_status() -> Dict:
         'underlords_path': underlords_dir,
         'config_dir': config_dir,
         'config_installed': bool(configs),
+        'config_up_to_date': bool(config_dir) and _config_up_to_date(config_dir) and not _legacy_configs(config_dir),
         'config_files': configs,
         'config_filename': CONFIG_FILENAME,
         'config_content': CONFIG_CONTENT,
@@ -119,9 +143,10 @@ def get_setup_status() -> Dict:
 
 
 def install_gsi_config() -> Dict:
-    """Write the GSI config into the Underlords install. Returns the updated status.
+    """Write the GSI config into the Underlords install and remove configs from older app versions.
 
-    Raises FileNotFoundError if Underlords isn't installed, PermissionError if the folder isn't writable.
+    Returns the updated status. Raises FileNotFoundError if Underlords isn't installed,
+    PermissionError if the folder isn't writable.
     """
     underlords_dir = find_underlords_dir()
     if not underlords_dir:
@@ -130,19 +155,28 @@ def install_gsi_config() -> Dict:
     os.makedirs(config_dir, exist_ok=True)
     with open(os.path.join(config_dir, CONFIG_FILENAME), 'w', encoding='utf-8') as f:
         f.write(CONFIG_CONTENT)
+    for legacy in _legacy_configs(config_dir):
+        try:
+            os.remove(legacy)
+        except OSError:
+            pass
     return get_setup_status()
 
 
 def ensure_gsi_config() -> str:
-    """Install the config if needed. Returns a human-readable result line for the launcher."""
+    """Install or update the config if needed. Returns a human-readable result line for the launcher."""
     try:
         status = get_setup_status()
-        if status['config_installed']:
-            return f"Game integration ready ({status['config_files'][0]})"
+        if status['config_up_to_date']:
+            return f"Game integration ready ({os.path.join(status['config_dir'], CONFIG_FILENAME)})"
         if not status['underlords_found']:
+            if status['config_installed']:
+                return f"Game integration ready ({status['config_files'][0]})"
             return 'Dota Underlords not found - open the app in your browser for setup help'
+        action = 'updated' if status['config_installed'] else 'installed'
         status = install_gsi_config()
-        return f"Game integration installed ({status['config_files'][0]}). Restart Underlords if it is running."
+        return (f"Game integration {action} ({os.path.join(status['config_dir'], CONFIG_FILENAME)}). "
+                'Restart Underlords if it is running.')
     except PermissionError:
         return 'Could not write the game config (permission denied) - open the app for manual setup steps'
     except Exception as e:  # never block startup on setup problems

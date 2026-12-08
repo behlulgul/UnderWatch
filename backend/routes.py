@@ -300,6 +300,15 @@ def get_match_changes(match_id):
 
 
 # Build endpoints
+# Optional build-guide fields stored alongside the board (see Build in frontend/src/types).
+BUILD_META_FIELDS = ('tier', 'difficulty', 'playstyle', 'underlord', 'items', 'flexibleHeroes', 'featured')
+
+
+def _build_meta_json(data):
+    meta = {k: data[k] for k in BUILD_META_FIELDS if data.get(k) not in (None, '', [], False)}
+    return json.dumps(meta) if meta else None
+
+
 @app.route('/api/builds', methods=['GET'])
 def get_builds():
     """Get all builds."""
@@ -373,7 +382,7 @@ def create_build():
             }), 409
         
         units_json = json.dumps(units)
-        db.save_build(build_id, name, description, units_json)
+        db.save_build(build_id, name, description, units_json, _build_meta_json(data))
         
         return jsonify({
             'status': 'ok',
@@ -418,7 +427,7 @@ def update_build(build_id: str):
             }), 404
         
         units_json = json.dumps(units)
-        db.save_build(build_id, name, description, units_json)
+        db.save_build(build_id, name, description, units_json, _build_meta_json(data))
         
         return jsonify({
             'status': 'ok',
@@ -463,13 +472,16 @@ def delete_build(build_id: str):
 def receive_gsi_data():
     """Receive GSI data from game."""
     try:
-        gsi_payload = request.get_json()
+        # The game's Content-Type isn't guaranteed, so parse the body as JSON regardless of the header.
+        gsi_payload = request.get_json(force=True, silent=True)
         
         if gsi_payload:
+            if stats['total_updates'] == 0:
+                print(f"[GSI] First data received from {request.remote_addr}")
             # Process in background to not block game (SocketIO-compatible)
             socketio.start_background_task(process_gsi_data, gsi_payload)
         else:
-            print(f"[DEBUG] Received empty GSI data")
+            print(f"[DEBUG] Received empty or non-JSON GSI data (Content-Type: {request.content_type})")
         
         return jsonify({"status": "ok"}), 200
     

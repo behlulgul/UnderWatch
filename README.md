@@ -8,16 +8,24 @@ A live companion app for **Dota Underlords**. While you play, it shows every pla
 
 ## How to use
 
-1. Download `UnderWatch.exe` (or build it yourself with `build_exe.bat`).
-2. Double-click `UnderWatch.exe`. It finds Dota Underlords through Steam, installs the game connection (GSI config) and opens the app in your browser at `http://localhost:3000`.
-3. Start Dota Underlords and join a match. Your stats show up live.
+1. **Close Dota Underlords** if it is open.
+2. **Double-click `UnderWatch.exe`** (found in the `release` folder; build it with `build_exe.bat` if it's missing). The app opens in your browser at `http://localhost:3000`. On first run it connects itself to the game automatically, so there is nothing to configure.
+3. **Start Dota Underlords and begin a new match.** Your stats appear live, and the sidebar shows **Game: Connected**.
 
-Keep the UnderWatch console window open while you play. Close it to stop.
+Keep the black UnderWatch window open while you play. Close it to stop.
 
-- **First run:** until a match starts, the Dashboard shows a 3-step setup checklist. If the game can't be found automatically, it offers a **Set up automatically** button or manual steps with a copyable config. If Underlords was already open during setup, restart it once.
-- **Connection status:** the sidebar footer shows the **Server** status (UnderWatch backend) and the **Game** status (`Setup needed`, `Waiting`, `Connected`).
-- **Port 3000:** Underlords only sends data to port 3000. If another program uses it, close that program first.
-- **Your data:** matches and builds are stored in `%LOCALAPPDATA%\UnderWatch`.
+> **Order matters:** the game only picks up the UnderWatch connection when it starts. Open UnderWatch first, *then* the game.
+
+### Not working?
+
+If the sidebar still says **Game: Waiting** after you joined a match:
+
+1. **Restart the game.** Close Dota Underlords completely and open it again.
+2. **Start a new match.** A continued (saved) bot match may not send data.
+3. **Run only one UnderWatch.** Close any older copy. Nothing else may use port 3000, because the game only sends data there.
+4. **Game not found?** The Dashboard shows a short manual setup with a config you can copy.
+
+Your matches and builds are saved in `%LOCALAPPDATA%\UnderWatch`.
 
 ## Features
 
@@ -37,6 +45,25 @@ The sidebar is split into three sections and can be collapsed to icons only.
 
 ### AI Advisor
 
+A strategy coach built on the game data (hero hint tags, alliances, stats, abilities and the items available in this game version). Every recommendation comes with a score and the reasons behind it. Scores are estimated strategic rankings, not measured win rates.
+
+| Tab | What it does |
+| --- | --- |
+| **Team Optimizer** | The original live optimizer (see below). |
+| **Build Advisor** | Ranks your saved builds (e.g. S/A tier builds imported from ChatGPT) against your game: how much you already own, copies left in the pool, alliances, counters to your current opponents and item fit. Shows core / flexible / missing heroes, alliance targets, item priorities, strengths, weaknesses and a step-by-step plan to get there from your board, plus alternative builds. Filter or compare S vs A tier. |
+| **My Build** | Active and almost-complete alliances, the value of each of your heroes, replace candidates, the best heroes to add and what to do next. |
+| **Enemies** | For each opponent: main damage source, core heroes, active alliances, threats, weaknesses, counter heroes (with confidence), item adjustments and positioning tips. |
+| **Items** | Best holders for the items you own and the best items for any hero. Rotated-out items and items a hero can't use (ranged-only, needs an ability) are never suggested. |
+| **Positioning** | A recommended formation for your board, adjusted for opponents that dive your back line or deal heavy area/spell damage. |
+| **Hero Synergy** | Best partners for any hero, with its ability, stats and traits. Works without a match. |
+
+- **No match?** My Build, Items and Positioning can analyse a saved build instead of your live board. Build Advisor and Hero Synergy work offline too.
+- **Coach rules:** every recommendation explains why, with advantages (+), disadvantages (−) and alternatives. My Build ranks your **top 3 strategies** (saved builds, or alliance plans when you have none), says which one is best and why, and splits **short-term** actions from the **long-term** goal. The **Limited information** box lists what the advisor can't see (no match, unknown opponent boards, no items…).
+- **Copy coach prompt:** copies a ChatGPT prompt with these coaching rules plus the engine's full analysis (board, alliances, hero values, strategies, opponents, data gaps). The engine's data is the source of truth; ChatGPT only explains and reasons about it. Add an optional question before copying.
+- **Scoring weights:** the ranking uses hero synergy 25%, alliance value 20%, counter effectiveness 20%, item compatibility 15%, survivability 10% and game phase suitability 10%. Change them with **Scoring weights**.
+
+#### Team Optimizer
+
 A live team optimizer that searches for the strongest team for your current game.
 
 - **End-Game Team (10):** the best final team, with expected star level, copy progress (e.g. `2/3 → 2★`), hero power and pool availability.
@@ -48,8 +75,50 @@ A live team optimizer that searches for the strongest team for your current game
 
 ### Tools
 
-- **Build Creator:** plan team compositions on an editable board, see the resulting synergies and save your builds.
+- **Build Creator:** plan team compositions on an editable board, see the resulting synergies and save your builds. Use **Import** to add builds suggested by ChatGPT (see below).
 - **Match History:** browse past matches, see final placements and boards, delete matches or abandon the current one.
+
+### Import builds from ChatGPT
+
+1. In **Build Creator**, click **Import**, then **Copy ChatGPT prompt**. The prompt contains the current hero list and the format.
+2. Paste it into ChatGPT and send it.
+3. Paste ChatGPT's whole answer back into the Import window, check the preview and click **Import**.
+
+The format is plain JSON with hero names. You can also write it yourself:
+
+```json
+{
+  "builds": [
+    {
+      "name": "Savage Hunters",
+      "description": "Short game plan",
+      "tier": "S",
+      "difficulty": "Easy",
+      "playstyle": "Aggressive",
+      "underlord": "Hobgen",
+      "items": ["Blink Dagger", "Mekansm"],
+      "heroes": [
+        { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true },
+        { "hero": "Drow Ranger", "stars": 3, "row": 4, "col": 5, "core": true },
+        "Lich"
+      ],
+      "flexible": ["Slardar", "Windranger"]
+    }
+  ]
+}
+```
+
+- `row`: 1 = front line (closest to the enemy) … 4 = back line. `col`: 1–8, left to right.
+- `stars` (1–3) is the **target** star level for the end game, not what you have early on.
+- `core: true` marks the heroes the build can't work without. `flexible` lists alternative heroes.
+- `tier` (S / A / B), `difficulty` (Easy / Medium / Hard), `playstyle` (Aggressive / Defensive / Balanced), `underlord` (Anessix / Enno / Hobgen / Jull) and `items` are optional build-guide info.
+- Only `name` and `heroes` are required. Heroes without a position are placed automatically, front rows first.
+- Up to 10 heroes per build. Common nicknames (`KotL`, `NP`, `Treant`, `WK`…) are recognised, and unknown heroes are skipped with a warning.
+- Importing a build whose name already exists (case-insensitive) **updates** that build instead of creating a duplicate. Its pin is kept.
+
+**Pin a build** with the pin icon in the build list. Pinned builds are listed first, and the first one opens automatically when you open the Build Creator. All build-guide fields can also be edited in the **Build guide** section, and core heroes can be set by clicking a hero on the board.
+
+**Delete several builds at once:** click **Select** above the build list, tick the builds (or the select-all box) and click **Delete**.
 
 ### Library
 

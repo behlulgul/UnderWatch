@@ -6,6 +6,7 @@ import { EditablePlayerBoard } from '@/features/build-creator/components/Editabl
 import { BuildManager } from '@/features/build-creator/components/BuildManager/BuildManager';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { validateBuild, getBuildStats, calculateBuildSynergies } from '@/utils/buildHelpers';
+import { loadBuilds } from '@/services/buildStorage';
 import { isSynergyActive } from '@/components/ui/SynergyDisplay/utils';
 import { SynergiesCell } from '@/components/ui/SynergyDisplay';
 import type { Build, BuildUnit } from '@/types';
@@ -121,6 +122,25 @@ export const BuildCreatorPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.state]);
 
+  // Open the pinned (featured) build by default when the page opens with an empty board
+  useEffect(() => {
+    if ((location.state as { loadBuild?: Build })?.loadBuild) return;
+    let cancelled = false;
+    loadBuilds()
+      .then((builds) => {
+        const featured = builds.find((b) => b.featured);
+        if (!cancelled && featured) {
+          setCurrentBuild((current) => current ?? featured);
+          setBoardUnits((units) => (units.length ? units : featured.units));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Handle clear board
   const handleClearBoard = () => {
     if (confirm('Clear the board? This will not affect saved builds.')) {
@@ -146,11 +166,16 @@ export const BuildCreatorPage = () => {
   const handleUnitRankChange = (rank: number) => {
     if (!selectedUnit) return;
 
-    const updatedUnits = buildUnits.map(u =>
-      u === selectedUnit ? { ...u, rank } : u
-    );
-    updateBoardUnits(updatedUnits);
-    setSelectedUnit({ ...selectedUnit, rank });
+    const updated = { ...selectedUnit, rank };
+    updateBoardUnits(buildUnits.map(u => (u === selectedUnit ? updated : u)));
+    setSelectedUnit(updated);
+  };
+
+  const handleUnitCoreChange = (core: boolean) => {
+    if (!selectedUnit) return;
+    const updated = { ...selectedUnit, core: core || undefined };
+    updateBoardUnits(buildUnits.map(u => (u === selectedUnit ? updated : u)));
+    setSelectedUnit(updated);
   };
 
   // Get build stats (use current board state or current build)
@@ -226,7 +251,7 @@ export const BuildCreatorPage = () => {
                   <h3>Unit Details</h3>
                   <div className="build-creator-page__unit-details-content">
                     <div className="build-creator-page__unit-details-row">
-                      <label>Rank:</label>
+                      <label>Target rank:</label>
                       <select
                         value={selectedUnit.rank}
                         onChange={(e) => handleUnitRankChange(parseInt(e.target.value, 10))}
@@ -236,6 +261,15 @@ export const BuildCreatorPage = () => {
                         <option value={2}>2 Stars</option>
                         <option value={3}>3 Stars</option>
                       </select>
+                    </div>
+                    <div className="build-creator-page__unit-details-row">
+                      <label htmlFor="unit-core">Core hero:</label>
+                      <input
+                        id="unit-core"
+                        type="checkbox"
+                        checked={!!selectedUnit.core}
+                        onChange={(e) => handleUnitCoreChange(e.target.checked)}
+                      />
                     </div>
                     <div className="build-creator-page__unit-details-row">
                       <label>Position:</label>

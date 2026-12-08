@@ -104,6 +104,7 @@ class UnderlordsDatabaseManager:
         self.create_tables()
         self.migrate_add_round_columns()
         self.migrate_rename_items_column()
+        self.migrate_add_build_meta_column()
     
     def create_tables(self) -> None:
         """Create all necessary tables."""
@@ -144,6 +145,7 @@ class UnderlordsDatabaseManager:
                 name TEXT NOT NULL,
                 description TEXT,
                 units_json TEXT NOT NULL,
+                meta_json TEXT,
                 created_at TIMESTAMP NOT NULL,
                 updated_at TIMESTAMP NOT NULL
             )
@@ -253,6 +255,18 @@ class UnderlordsDatabaseManager:
         
         self.conn.commit()
     
+    def migrate_add_build_meta_column(self) -> None:
+        """Add meta_json (tier, difficulty, underlord, items, ...) to builds tables created before it existed."""
+        cursor = self.conn.cursor()
+        cursor.execute("PRAGMA table_info(builds)")
+        if 'meta_json' not in [row[1] for row in cursor.fetchall()]:
+            try:
+                cursor.execute("ALTER TABLE builds ADD COLUMN meta_json TEXT")
+                self.conn.commit()
+                print("[MIGRATION] Added meta_json column to builds")
+            except sqlite3.OperationalError as e:
+                print(f"[MIGRATION] Could not add meta_json: {e}")
+
     def migrate_add_round_columns(self) -> None:
         """Add round_number and round_phase columns to existing databases if they don't exist."""
         cursor = self.conn.cursor()
@@ -865,30 +879,26 @@ class UnderlordsDatabaseManager:
         result = cursor.fetchone()
         return result[0] if result else 0
 
-    def save_build(self, build_id: str, name: str, description: Optional[str], units_json: str) -> None:
+    def save_build(self, build_id: str, name: str, description: Optional[str], units_json: str,
+                   meta_json: Optional[str] = None) -> None:
         """Save or update a build."""
         cursor = self.conn.cursor()
         now = datetime.now().isoformat()
         
         cursor.execute("""
-            INSERT OR REPLACE INTO builds (id, name, description, units_json, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 
+            INSERT OR REPLACE INTO builds (id, name, description, units_json, meta_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?,
                 COALESCE((SELECT created_at FROM builds WHERE id = ?), ?),
                 ?)
-        """, (build_id, name, description, units_json, build_id, now, now))
+        """, (build_id, name, description, units_json, meta_json, build_id, now, now))
         
         self.conn.commit()
-    
-    def get_build(self, build_id: str) -> Optional[Dict[str, Any]]:
-        """Get a build by ID."""
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT * FROM builds WHERE id = ?", (build_id,))
-        row = cursor.fetchone()
-        
-        if not row:
-            return None
-        
+
+    @staticmethod
+    def _row_to_build(row) -> Dict[str, Any]:
+        meta = json.loads(row['meta_json']) if row['meta_json'] else {}
         return {
+            **meta,
             'id': row['id'],
             'name': row['name'],
             'description': row['description'],
@@ -897,24 +907,18 @@ class UnderlordsDatabaseManager:
             'updatedAt': row['updated_at']
         }
     
+    def get_build(self, build_id: str) -> Optional[Dict[str, Any]]:
+        """Get a build by ID."""
+        cursor = self.conn.cursor()
+        cursor.execute("SELECT * FROM builds WHERE id = ?", (build_id,))
+        row = cursor.fetchone()
+        return self._row_to_build(row) if row else None
+    
     def get_all_builds(self) -> List[Dict[str, Any]]:
         """Get all builds."""
         cursor = self.conn.cursor()
         cursor.execute("SELECT * FROM builds ORDER BY updated_at DESC")
-        rows = cursor.fetchall()
-        
-        builds = []
-        for row in rows:
-            builds.append({
-                'id': row['id'],
-                'name': row['name'],
-                'description': row['description'],
-                'units': json.loads(row['units_json']),
-                'createdAt': row['created_at'],
-                'updatedAt': row['updated_at']
-            })
-        
-        return builds
+        return [self._row_to_build(row) for row in cursor.fetchall()]
     
     def delete_build(self, build_id: str) -> bool:
         """Delete a build by ID. Returns True if deleted, False if not found."""

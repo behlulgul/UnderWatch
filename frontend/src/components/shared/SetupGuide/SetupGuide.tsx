@@ -93,6 +93,17 @@ export const SetupGuide = ({ className = '' }: SetupGuideProps) => {
                 {justInstalled && <strong> If Underlords is already open, restart it once.</strong>}
               </div>
             )}
+            {configOk && status?.underlords_found && !status.config_up_to_date && (
+              <>
+                <div className="setup-guide__hint">
+                  An older game integration file was found. Update it to the latest version.
+                </div>
+                <Button variant="secondary" size="small" onClick={handleInstall} disabled={installing} className="setup-guide__action">
+                  {installing ? <Spinner size="small" /> : <Wand2 size={14} />}
+                  {installing ? 'Updating…' : 'Update game integration'}
+                </Button>
+              </>
+            )}
             {!configOk && status?.underlords_found && (
               <>
                 <div className="setup-guide__hint">
@@ -149,6 +160,13 @@ export const SetupGuide = ({ className = '' }: SetupGuideProps) => {
                 'Complete step 2 first.'
               )}
             </div>
+            {configOk && !receiving && (
+              <ul className="setup-guide__tips">
+                <li>The game only reads the integration file at startup - fully close and reopen Underlords.</li>
+                <li>Start a <b>new</b> match. A resumed (continued) bot match may not send any data.</li>
+                <li>Run only one copy of UnderWatch, and make sure no other program uses port 3000.</li>
+              </ul>
+            )}
           </div>
         </li>
       </ol>

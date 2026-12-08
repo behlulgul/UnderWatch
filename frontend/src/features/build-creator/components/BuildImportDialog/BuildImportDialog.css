@@ -1,0 +1,140 @@
+.build-import__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.build-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(720px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  overflow: hidden;
+  background: var(--surface-1);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  color: var(--text-color);
+}
+
+.build-import__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.build-import__title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.build-import__steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.build-import__steps li + li {
+  margin-top: 6px;
+}
+
+.build-import__copy {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.build-import__textarea {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px;
+  resize: vertical;
+  background: var(--primary-color);
+  color: var(--text-color);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.build-import__textarea:focus {
+  outline: none;
+  border-color: var(--brand);
+}
+
+.build-import__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.build-import__build {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.build-import__build-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.95rem;
+}
+
+.build-import__build-header span {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.build-import__heroes {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.build-import__warning {
+  margin-top: 4px;
+  color: var(--brand);
+  font-size: 0.8rem;
+}
+
+.build-import__error {
+  color: var(--lose-streak-color);
+  font-size: 0.85rem;
+}
+
+.build-import__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.build-import__meta {
+  margin-top: 2px;
+  color: var(--text-color);
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.build-import__badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(110, 168, 232, 0.18);
+  color: #8fbcf0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: middle;
+}

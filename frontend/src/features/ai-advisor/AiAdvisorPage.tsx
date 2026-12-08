@@ -18,9 +18,80 @@ import {
 import { useTeamExplorer } from './utils/useTeamExplorer';
 import './AiAdvisorPage.css';
 import { getHeroName, getHeroNameById } from '@/utils/heroHelpers';
-import { Sparkles } from 'lucide-react';
+import { SlidersHorizontal, Sparkles } from 'lucide-react';
+import { useAdvisorEngine } from './engine/useAdvisorEngine';
+import { BuildAdvisorPanel } from './components/BuildAdvisorPanel';
+import { EnemyPanel, MyBuildPanel } from './components/MyBuildEnemyPanels';
+import { ItemsPanel, PositioningPanel, SynergyPanel, WeightsPanel } from './components/OtherPanels';
+import { CoachBar } from './components/CoachBar';
+import './components/AdvisorPanels.css';
+
+type AdvisorTab = 'optimizer' | 'builds' | 'mine' | 'enemies' | 'items' | 'positioning' | 'synergy';
+
+const TABS: { id: AdvisorTab; label: string; hint: string }[] = [
+  { id: 'optimizer', label: 'Team Optimizer', hint: 'Best team search with pins and stat priorities' },
+  { id: 'builds', label: 'Build Advisor', hint: 'Compare your saved builds against your game' },
+  { id: 'mine', label: 'My Build', hint: 'Alliances, hero values, what to add or replace' },
+  { id: 'enemies', label: 'Enemies', hint: 'Threats, weaknesses and counters per opponent' },
+  { id: 'items', label: 'Items', hint: 'Best items and holders' },
+  { id: 'positioning', label: 'Positioning', hint: 'Recommended formation' },
+  { id: 'synergy', label: 'Hero Synergy', hint: 'Best partners for any hero' },
+];
 
 export const AiAdvisorPage = () => {
+  const [tab, setTab] = useState<AdvisorTab>(() => (localStorage.getItem('aiAdvisor.tab') as AdvisorTab) || 'optimizer');
+  const [showWeights, setShowWeights] = useState(false);
+  const engine = useAdvisorEngine();
+  const selectTab = (t: AdvisorTab) => {
+    setTab(t);
+    localStorage.setItem('aiAdvisor.tab', t);
+  };
+
+  return (
+    <AppLayout>
+      <MainContentTemplate centered={false} className="ai-advisor-page">
+        <div className="ai-advisor-page__container">
+          <div className="ai-advisor-page__header">
+            <h1 className="ai-advisor-page__title">
+              <Sparkles className="ai-advisor-page__title-icon" size={26} color="var(--brand)" />
+              AI Advisor
+            </h1>
+            {tab !== 'optimizer' && (
+              <button type="button" className="adv-weights-btn" onClick={() => setShowWeights((v) => !v)}>
+                <SlidersHorizontal size={14} /> Scoring weights
+              </button>
+            )}
+          </div>
+          <nav className="adv-tabs" aria-label="AI Advisor sections">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                title={t.hint}
+                className={`adv-tabs__tab ${tab === t.id ? 'is-active' : ''}`}
+                onClick={() => selectTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          {showWeights && tab !== 'optimizer' && <WeightsPanel engine={engine} onClose={() => setShowWeights(false)} />}
+          {tab !== 'optimizer' && <CoachBar engine={engine} />}
+          {tab === 'optimizer' && <TeamOptimizer />}
+          {tab === 'builds' && <BuildAdvisorPanel engine={engine} />}
+          {tab === 'mine' && <MyBuildPanel engine={engine} />}
+          {tab === 'enemies' && <EnemyPanel engine={engine} />}
+          {tab === 'items' && <ItemsPanel engine={engine} />}
+          {tab === 'positioning' && <PositioningPanel engine={engine} />}
+          {tab === 'synergy' && <SynergyPanel engine={engine} />}
+        </div>
+      </MainContentTemplate>
+    </AppLayout>
+  );
+};
+
+/** The original simulated-annealing team optimizer. */
+const TeamOptimizer = () => {
   const { currentMatch, players, privatePlayer } = useAppSelector((state) => state.match);
   const { heroesData } = useHeroesDataContext();
 
@@ -98,23 +169,15 @@ export const AiAdvisorPage = () => {
   };
 
   return (
-    <AppLayout>
-      <MainContentTemplate centered={false} className="ai-advisor-page">
-        <div className="ai-advisor-page__container">
-          <div className="ai-advisor-page__header">
-            <h1 className="ai-advisor-page__title">
-              <Sparkles className="ai-advisor-page__title-icon" size={26} color="var(--brand)" />
-              AI Advisor
-            </h1>
-            {endRec && (
-              <>
+    <>
+          {endRec && (
+            <div className="ai-advisor-page__header">
                 <span className="ai-advisor-page__title-score">
                   Score: <strong>{endRec.totalSynergyScore}</strong>
                 </span>
                 <span className="ai-advisor-page__iterations">{endIter.toLocaleString()} iter</span>
-              </>
-            )}
-          </div>
+            </div>
+          )}
 
           {!currentMatch && !endRec && !nowRec ? (
             <NoMatchState />
@@ -583,8 +646,6 @@ export const AiAdvisorPage = () => {
               </div>
             </div>
           )}
-        </div>
-      </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };

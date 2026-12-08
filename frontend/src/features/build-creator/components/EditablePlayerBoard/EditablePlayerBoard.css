@@ -181,3 +181,20 @@
   transform: scale(1.1);
 }
 
+
+.editable-player-board__unit-core {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--brand);
+  color: #1a1206;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 14px;
+  pointer-events: none;
+  z-index: 2;
+}
