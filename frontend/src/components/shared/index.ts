@@ -19,3 +19,6 @@ export type { BrandLogoProps } from './BrandLogo/BrandLogo';
 
 export { NoMatchState } from './NoMatchState/NoMatchState';
 export type { NoMatchStateProps } from './NoMatchState/NoMatchState';
+
+export { ErrorBoundary } from './ErrorBoundary/ErrorBoundary';
+export type { ErrorBoundaryProps } from './ErrorBoundary/ErrorBoundary';

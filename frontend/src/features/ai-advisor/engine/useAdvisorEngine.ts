@@ -57,7 +57,8 @@ export const useAdvisorEngine = () => {
     () => (privatePlayer ? players?.find((p) => p.player_slot === privatePlayer.player_slot) : undefined),
     [players, privatePlayer]
   );
-  const hasLiveTeam = !!currentMatch && !!me && me.units.some((u) => profiles.has(u.unit_id));
+  // Live player states can carry units: null (e.g. right after a match starts) - never assume an array.
+  const hasLiveTeam = !!currentMatch && !!me && (me.units ?? []).some((u) => profiles.has(u.unit_id));
 
   const [source, setSource] = useState<TeamSource>('live');
   const sourceBuild = source === 'live' ? null : (savedBuilds.find((b) => b.id === source) ?? null);
@@ -98,7 +99,7 @@ export const useAdvisorEngine = () => {
         name: playerName(p),
         health: p.health,
         analysis: analyzeTeam(
-          p.units.filter((u) => u.position.y >= 0).map((u) => ({ unitId: u.unit_id, rank: u.rank })),
+          (p.units ?? []).filter((u) => u.position.y >= 0).map((u) => ({ unitId: u.unit_id, rank: u.rank })),
           profiles
         ),
       }))

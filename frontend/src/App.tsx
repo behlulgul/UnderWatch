@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { store } from './store/store';
 import { websocketService } from './services/websocket';
 import { HeroesDataProvider } from './contexts/HeroesDataContext';
+import { ErrorBoundary } from './components/shared/ErrorBoundary/ErrorBoundary';
 import { Dashboard } from './pages/Dashboard';
 import { MatchManagement } from './pages/MatchManagement';
 import { ScoreboardPage } from './pages/ScoreboardPage';
@@ -18,19 +19,11 @@ import { ItemsPage } from './features/items';
 import { ItemDetailPage } from './features/items/components/ItemDetail';
 import { AiAdvisorPage } from './features/ai-advisor';
 
-function AppContent() {
-  useEffect(() => {
-    // Initialize WebSocket connection once for the entire app
-    websocketService.initialize(store);
-
-    // Cleanup on unmount
-    return () => {
-      websocketService.disconnect();
-    };
-  }, []);
-
+/** Resets the error boundary whenever the user navigates to another page. */
+function AppRoutes() {
+  const location = useLocation();
   return (
-    <BrowserRouter>
+    <ErrorBoundary key={location.pathname}>
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<Dashboard />} />
@@ -48,6 +41,24 @@ function AppContent() {
         <Route path="/items/:itemId" element={<ItemDetailPage />} />
         <Route path="/ai-advisor" element={<AiAdvisorPage />} />
       </Routes>
+    </ErrorBoundary>
+  );
+}
+
+function AppContent() {
+  useEffect(() => {
+    // Initialize WebSocket connection once for the entire app
+    websocketService.initialize(store);
+
+    // Cleanup on unmount
+    return () => {
+      websocketService.disconnect();
+    };
+  }, []);
+
+  return (
+    <BrowserRouter>
+      <AppRoutes />
     </BrowserRouter>
   );
 }
