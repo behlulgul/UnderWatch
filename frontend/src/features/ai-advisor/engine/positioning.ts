@@ -1,7 +1,7 @@
 import type { HeroProfile } from './profiles';
 import type { TeamAnalysis, ThreatUnit } from './team';
 
-export type FormationRole = 'Tank' | 'Melee damage' | 'Support' | 'Ranged damage';
+export type FormationRole = 'Tank' | 'Melee damage' | 'Support' | 'Ranged damage' | 'Underlord';
 
 export interface Placement {
   unitId: number;
@@ -84,4 +84,93 @@ export const recommendFormation = (team: ThreatUnit[], enemies: TeamAnalysis[] =
     for (const t of e.threats) if (t.positioning && !notes.includes(t.positioning)) notes.push(t.positioning);
   }
   return { placements, notes };
+};
+
+/** A unit currently on the board. `key` tells apart two copies of the same hero. */
+export interface BoardUnit {
+  key: string;
+  unitId: number;
+  rank: number;
+  x: number;
+  y: number;
+}
+
+export interface MoveStep {
+  key: string;
+  unitId: number;
+  name: string;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+  /** Unit that is in the target cell - the game swaps the two when you drop onto it. */
+  swapWith?: string;
+}
+
+export interface MovePlan {
+  /** Target cell for every unit on the board. */
+  targets: (Placement & { key: string })[];
+  steps: MoveStep[];
+  inPlace: number;
+  total: number;
+  mirrored: boolean;
+}
+
+const mirror = (placements: Placement[]): Placement[] => placements.map((p) => ({ ...p, x: 7 - p.x }));
+
+const assign = (current: BoardUnit[], placements: Placement[]) => {
+  const free = [...current];
+  const targets: (Placement & { key: string })[] = [];
+  let cost = 0;
+  for (const p of placements) {
+    // Same hero, preferring the same star level and the closest copy.
+    let bestIdx = -1;
+    let bestScore = Infinity;
+    free.forEach((u, i) => {
+      if (u.unitId !== p.unitId) return;
+      const score = (u.rank === p.rank ? 0 : 100) + Math.abs(u.x - p.x) + Math.abs(u.y - p.y);
+      if (score < bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    });
+    if (bestIdx < 0) continue;
+    const [u] = free.splice(bestIdx, 1);
+    if (!u) continue;
+    targets.push({ ...p, key: u.key, rank: u.rank });
+    if (u.x !== p.x || u.y !== p.y) cost += 10 + Math.abs(u.x - p.x) + Math.abs(u.y - p.y);
+  }
+  return { targets, cost };
+};
+
+/** Turn a recommended formation into drag-and-drop steps from the current board. */
+export const planMoves = (current: BoardUnit[], formation: Formation): MovePlan => {
+  const normal = assign(current, formation.placements);
+  const flipped = assign(current, mirror(formation.placements));
+  const mirrored = flipped.cost < normal.cost;
+  const { targets } = mirrored ? flipped : normal;
+
+  // Simulate the moves: dropping onto an occupied cell swaps the two units, like in the game.
+  const pos = new Map(current.map((u) => [u.key, { x: u.x, y: u.y }]));
+  const names = new Map(targets.map((t) => [t.key, t.name]));
+  const at = (x: number, y: number) => [...pos.entries()].find(([, p]) => p.x === x && p.y === y)?.[0];
+  const steps: MoveStep[] = [];
+  for (const t of targets) {
+    const from = pos.get(t.key);
+    if (!from || (from.x === t.x && from.y === t.y)) continue;
+    const occupant = at(t.x, t.y);
+    steps.push({
+      key: t.key,
+      unitId: t.unitId,
+      name: t.name,
+      from: { ...from },
+      to: { x: t.x, y: t.y },
+      swapWith: occupant ? (names.get(occupant) ?? 'another unit') : undefined,
+    });
+    if (occupant) pos.set(occupant, { ...from });
+    pos.set(t.key, { x: t.x, y: t.y });
+  }
+  const inPlace = targets.filter((t) => {
+    const u = current.find((c) => c.key === t.key);
+    return u && u.x === t.x && u.y === t.y;
+  }).length;
+  return { targets, steps, inPlace, total: targets.length, mirrored };
 };

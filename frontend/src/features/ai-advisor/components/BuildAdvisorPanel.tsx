@@ -3,9 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Hammer } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { buildTier, rankBuilds, type BuildEvaluation } from '../engine/builds';
+import { bestItemsForHero } from '../engine/items';
+import type { Placement } from '../engine/positioning';
 import { WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
+import { COUNTER_RULES } from '../engine/team';
+import { disabledAbilityNames, underlordsForBuild, type UnderlordPosition } from '../engine/underlords';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
-import { Card, Empty, EstimateNote, HeroIcon, LetterBadge, Reasons, ScorePill } from './common';
+import { Card, Empty, EstimateNote, HeroIcon, LetterBadge, MiniBoard, Reasons, ScorePill } from './common';
 
 type TierFilter = 'All' | 'S' | 'A' | 'B';
 
@@ -19,6 +23,183 @@ const PartBars = ({ parts }: { parts: Record<ScorePart, number> }) => (
         </div>
         <span className="adv-parts__value">{Math.round(parts[k] * 100)}</span>
       </div>
+    ))}
+  </div>
+);
+
+const UnderlordCard = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngine }) => {
+  const { ctx, underlords, heroesData } = engine;
+  const advice = useMemo(
+    () => underlordsForBuild(ev.build, ctx.profiles, ctx.enemies.map((e) => e.analysis), underlords),
+    [ev.build, ctx, underlords]
+  );
+  const itemCtx = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const h of ev.heroes) for (const kw of h.profile.keywords) counts.set(kw, (counts.get(kw) ?? 0) + 1);
+    return { allProfiles: ctx.allProfiles, teamKeywordCounts: counts, enemies: ctx.enemies.map((e) => e.analysis) };
+  }, [ev.heroes, ctx]);
+
+  if (!underlords.length) return <Card title="Underlord"><Empty>Loading underlord data…</Empty></Card>;
+  const best = advice.best;
+  if (!best) return null;
+  const pos = (p: UnderlordPosition) => `Row ${p.row}, Col ${p.col} (${p.zone})`;
+  const imported = ev.build.underlord;
+  const importedEval = advice.ranked.find((r) => r.info.name === imported);
+  const boardWithUnderlord: Placement[] = [
+    ...advice.placements,
+    { unitId: best.info.unitId, rank: 1, name: best.info.name, role: 'Underlord', x: best.position.x, y: best.position.y },
+  ];
+  const keyHeroes = (ev.heroes.some((h) => h.core) ? ev.heroes.filter((h) => h.core) : [...ev.heroes].sort((a, b) => b.profile.tier - a.profile.tier)).slice(0, 5);
+  const answers = COUNTER_RULES.map((rule) => ({
+    rule,
+    n: ev.heroes.filter((h) => rule.answers.some((t) => h.profile.traits.has(t))).length,
+  }));
+
+  return (
+    <>
+      <Card title="Underlord" aside={<span className="adv-muted">Evaluated for this build only</span>}>
+        <div className="adv-ul-best">
+          <HeroIcon unitId={best.info.unitId} heroesData={heroesData} />
+          <span className="adv-best">Best</span>
+          <ScorePill value={best.score} />
+          <span className="adv-muted">{pos(best.position)}</span>
+        </div>
+        <Reasons items={best.synergy} max={4} />
+        {best.cons.length > 0 && <ProsConsList cons={best.cons} />}
+        <p className="adv-desc">
+          <strong>Position:</strong> {pos(best.position)} - {best.position.why}
+        </p>
+        {best.altPositions.length > 0 && (
+          <>
+            <h4 className="adv-sub">Alternative positions</h4>
+            <ul className="adv-list">
+              {best.altPositions.map((a) => (
+                <li key={a.scenario}>
+                  {a.scenario}: <strong>{pos(a.position)}</strong> <span className="adv-muted">- {a.position.why}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {advice.situational && (
+          <div className="adv-ul-situational">
+            <strong>Best vs your current opponents: {advice.situational.info.name}</strong> <ScorePill value={advice.situational.situational} />
+            <Reasons items={advice.situational.vsOpponents} max={3} />
+            <span className="adv-muted">Position: {pos(advice.situational.position)}</span>
+          </div>
+        )}
+        {!advice.situational && ctx.enemies.length > 0 && best.vsOpponents.length > 0 && (
+          <div className="adv-ul-situational">
+            <strong>{best.info.name} also fits your current opponents</strong>
+            <Reasons items={best.vsOpponents} max={2} />
+          </div>
+        )}
+
+        <h4 className="adv-sub">Alternative underlords</h4>
+        <ul className="adv-list">
+          {advice.alternatives.map((a) => (
+            <li key={a.info.name}>
+              <strong>{a.info.name}</strong> <ScorePill value={a.score} /> - {a.betterWhen}.{' '}
+              <span className="adv-muted">Position: {pos(a.position)}</span>
+              <Reasons items={a.synergy} max={2} />
+            </li>
+          ))}
+        </ul>
+
+        {imported && (
+          <div className="adv-ul-imported">
+            <h4 className="adv-sub">Imported recommendation (unverified) vs engine</h4>
+            <table className="adv-table">
+              <tbody>
+                {[
+                  { name: imported, style: ev.build.underlordStyle, position: ev.build.underlordPosition, reason: ev.build.underlordReason, label: 'Recommended' },
+                  ...(ev.build.underlordAlternatives ?? []).map((a) => ({ ...a, label: 'Alternative' })),
+                ].map((o) => {
+                  const scored = advice.ranked.find((r) => r.info.name === o.name);
+                  const info = underlords.find((u) => u.name === o.name);
+                  const disabled = o.style && info ? info.abilities.filter((a) => a.disabled && o.style!.toLowerCase().includes(a.name.toLowerCase().replace(/!$/, ''))) : [];
+                  return (
+                    <tr key={`${o.label}-${o.name}`}>
+                      <td>
+                        <strong>{o.name}</strong>
+                        <div className="adv-muted">{o.label}</div>
+                      </td>
+                      <td>
+                        {o.style && <div>{o.style}</div>}
+                        {disabled.length > 0 && <div className="adv-con">− {disabled.map((a) => a.name).join(', ')} is disabled in this game version</div>}
+                        {o.position && <div className="adv-muted">Row {o.position.row}, Col {o.position.col}</div>}
+                        {o.reason && <div className="adv-muted">{o.reason}</div>}
+                      </td>
+                      <td>
+                        {scored && (
+                          <>
+                            <ScorePill value={scored.score} title="Engine score for this build" />
+                            {ctx.enemies.length > 0 && <span className="adv-muted"> vs opponents {scored.situational}</span>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p className="adv-note">
+              {imported === best.info.name
+                ? `The engine agrees: ${best.info.name} is also its top pick for this build.`
+                : `The engine prefers ${best.info.name} (${best.score}) over the imported ${imported} (${importedEval?.score ?? '-'}) for this build${
+                    advice.situational?.info.name === imported ? `, but ${imported} is the best pick against your current opponents` : ''
+                  }.`}
+            </p>
+          </div>
+        )}
+        <p className="adv-note">
+          Only abilities enabled in this game version are used ({disabledAbilityNames(underlords).length} disabled abilities, e.g. the
+          ultimates, are ignored). Talent effects are not in the game data and are not considered.
+        </p>
+      </Card>
+
+      <div className="adv-grid2">
+        <Card title="Hero positioning">
+          <MiniBoard placements={boardWithUnderlord} heroesData={heroesData} />
+          <p className="adv-note">The build's own hero positions, with the recommended underlord cell. Row 1 = front.</p>
+        </Card>
+        <Card title="Best items per hero">
+          <ul className="adv-list">
+            {keyHeroes.map((h) => (
+              <li key={h.profile.id}>
+                <strong>{h.profile.name}</strong>:{' '}
+                {bestItemsForHero(h.profile, ctx.items, itemCtx, 3)
+                  .map((s) => `${s.item.name} (${s.priority})`)
+                  .join(', ')}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      <Card title="Counters">
+        <div className="adv-grid2">
+          <div>
+            <h4 className="adv-sub">Strong into</h4>
+            <Reasons items={answers.filter((a) => a.n >= 2).map((a) => `${a.rule.threat} (${a.n} heroes answer it)`)} max={5} />
+            {!answers.some((a) => a.n >= 2) && <Empty>No clear strength against common threats.</Empty>}
+          </div>
+          <div>
+            <h4 className="adv-sub">Weak into</h4>
+            <Reasons items={answers.filter((a) => a.n === 0).map((a) => `${a.rule.threat} - no hero answers it`)} max={5} />
+            {ev.watchOut.length > 0 && <Reasons items={ev.watchOut.map((w) => `Current opponent ${w}`)} max={3} />}
+          </div>
+        </div>
+      </Card>
+    </>
+  );
+};
+
+const ProsConsList = ({ cons }: { cons: string[] }) => (
+  <div className="adv-proscons">
+    {cons.map((c) => (
+      <div key={c} className="adv-con">− {c}</div>
     ))}
   </div>
 );
@@ -151,6 +332,7 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
       <Card title="Score breakdown">
         <PartBars parts={ev.parts} />
       </Card>
+      <UnderlordCard ev={ev} engine={engine} />
     </div>
   );
 };

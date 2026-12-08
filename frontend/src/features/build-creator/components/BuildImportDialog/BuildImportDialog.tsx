@@ -6,7 +6,12 @@ import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { generateBuildId, saveBuild } from '@/services/buildStorage';
 import { getHeroNameById } from '@/utils/heroHelpers';
 import type { Build } from '@/types';
-import { buildChatGptPrompt, parseBuildImport, planBuildImport } from '../../utils/buildImport';
+import { buildChatGptPrompt, parseBuildImport, planBuildImport, type ImportOptions } from '../../utils/buildImport';
+import { useAbilitiesData } from '@/features/heroes/hooks/useAbilitiesData';
+import { getAbilityDescription } from '@/components/ui/AbilityDisplay/utils';
+import { enabledAbilities, getUnderlords, underlordAbilitySummary } from '@/features/ai-advisor/engine/underlords';
+import { buildHeroProfiles } from '@/features/ai-advisor/engine/profiles';
+import { allianceStatuses } from '@/features/ai-advisor/engine/alliances';
 import './BuildImportDialog.css';
 
 export interface BuildImportDialogProps {
@@ -20,6 +25,7 @@ export interface BuildImportDialogProps {
 
 export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported }: BuildImportDialogProps) => {
   const { heroesData } = useHeroesDataContext();
+  const { abilitiesData, abilityDescriptions } = useAbilitiesData();
   const [text, setText] = useState('');
   const [copied, setCopied] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -32,9 +38,24 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
+  const underlords = useMemo(
+    () => getUnderlords(abilitiesData as unknown as Parameters<typeof getUnderlords>[0], (key) => getAbilityDescription(key, abilityDescriptions)),
+    [abilitiesData, abilityDescriptions]
+  );
+  const importOptions = useMemo<ImportOptions>(
+    () => ({
+      underlordAbilities: underlords.map((u) => ({
+        name: u.name,
+        enabled: enabledAbilities(u).filter((a) => !a.key.endsWith('_passive')).map((a) => a.name),
+        disabled: u.abilities.filter((a) => a.disabled).map((a) => a.name),
+      })),
+    }),
+    [underlords]
+  );
+  const profiles = useMemo(() => buildHeroProfiles(heroesData), [heroesData]);
   const result = useMemo(
-    () => (text.trim() ? parseBuildImport(text, heroesData, generateBuildId) : null),
-    [text, heroesData]
+    () => (text.trim() ? parseBuildImport(text, heroesData, generateBuildId, importOptions) : null),
+    [text, heroesData, importOptions]
   );
   const plan = useMemo(
     () => (result ? planBuildImport(result.builds, existingBuilds) : []),
@@ -45,7 +66,7 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
 
   const handleCopyPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(buildChatGptPrompt(heroesData));
+      await navigator.clipboard.writeText(buildChatGptPrompt(heroesData, underlords.length ? underlordAbilitySummary(underlords) : undefined));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -137,7 +158,7 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
                 </div>
                 {(build.tier || build.difficulty || build.playstyle || build.underlord) && (
                   <div className="build-import__meta">
-                    {[build.tier && `Tier ${build.tier}`, build.difficulty, build.playstyle, build.underlord]
+                    {[build.tier && `Tier ${build.tier}`, build.difficulty, build.playstyle, build.underlord && `Underlord: ${build.underlord}${build.underlordPosition ? ` (row ${build.underlordPosition.row}, col ${build.underlordPosition.col})` : ''}`]
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
@@ -148,6 +169,24 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
                     Flexible: {build.flexibleHeroes.map((id) => getHeroNameById(id, heroesData)).join(', ')}
                   </div>
                 ) : null}
+                <div className="build-import__meta">
+                  Alliances (from game data):{' '}
+                  {allianceStatuses(build.units.map((u) => u.unit_id), profiles)
+                    .filter((a) => a.level > 0)
+                    .map((a) => `${a.name} ${a.count}/${a.thresholds.join('/')}`)
+                    .join(', ') || 'none active'}
+                </div>
+                {(build.underlordStyle || build.underlordAlternatives?.length) && (
+                  <div className="build-import__meta">
+                    Underlord advice (stored as unverified - re-scored live by the AI Advisor):{' '}
+                    {[
+                      build.underlordStyle && `${build.underlord}: ${build.underlordStyle}`,
+                      ...(build.underlordAlternatives ?? []).map((a) => `alt ${a.name}${a.style ? `: ${a.style}` : ''}`),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                )}
                 {warnings.map((w) => (
                   <div key={w} className="build-import__warning">{w}</div>
                 ))}

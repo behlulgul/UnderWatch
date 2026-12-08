@@ -10,16 +10,26 @@ from .game_state import (
     abandon_match, _resolve_private_player_account_id
 )
 from .utils import generate_bot_account_id, is_valid_new_player
-from .config import socketio
+from .config import socketio, log_verbose
 from .change_detector import change_detector
+
+DB_COMMIT_BATCH = 200
 
 
 def db_writer_worker():
-    """Background thread to write to database (SQLite thread-safe)."""
+    """Background thread to write to database (SQLite thread-safe).
+
+    Snapshot inserts are committed in batches (when the queue is drained, or every
+    DB_COMMIT_BATCH tasks) instead of one commit per row: a payload can carry dozens of player
+    states and per-row commits made the writer fall behind during busy rounds.
+    """
+    pending = 0
     while True:
         try:
             task = db_write_queue.get()
             if task is None:
+                if pending:
+                    db.conn.commit()
                 break
             
             # Handle different task types - only support new format with task type
@@ -31,10 +41,10 @@ def db_writer_worker():
                     _, match_id, player_category, account_id, player_data, timestamp = task
                     try:
                         snapshot_id = db.insert_snapshot(match_id, player_category, account_id, player_data, timestamp)
-                        print(f"[DB Writer] Inserted {player_category} snapshot {snapshot_id} for match {match_id}, player {account_id}")
+                        log_verbose(f"[DB Writer] Inserted {player_category} snapshot {snapshot_id} for match {match_id}, player {account_id}")
                     except Exception as e:
+                        # A failed INSERT only rolls back that statement, so the batch can continue.
                         print(f"[DB Writer] Failed to insert snapshot: {e}")
-                        raise
                 
                 elif task_type == 'update_final_place':
                     # Update final place task: (task_type, match_id, account_id, final_place)
@@ -78,11 +88,14 @@ def db_writer_worker():
                 print(f"[DB Writer] Expected format: (task_type, ...) where task_type is a string")
                 continue  # Skip invalid tasks
             
-            # Commit after each successful task
-            db.conn.commit()
+            pending += 1
+            if task_type != 'insert_snapshot' or pending >= DB_COMMIT_BATCH or db_write_queue.empty():
+                db.conn.commit()
+                pending = 0
             db_write_queue.task_done()
         except Exception as e:
             print(f"[DB Writer] Error: {e}")
+            pending = 0
             # Rollback on error to ensure clean state
             try:
                 db.conn.rollback()
@@ -169,7 +182,7 @@ def process_private_player_state(gsi_private_player_state, timestamp):
     
     # Queue for DB write (private state) - use processed data
     db_write_queue.put(('insert_snapshot', match_state.match_id, 'private_player', None, processed_private_state, timestamp))
-    print(f"[GSI] Queued private snapshot for match {match_state.match_id}, queue size: {db_write_queue.qsize()}")
+    log_verbose(f"[GSI] Queued private snapshot for match {match_state.match_id}, queue size: {db_write_queue.qsize()}")
     
     return True
 
@@ -195,7 +208,7 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         # Log validation status but don't reject players — we may be joining mid-game
         is_new_game_player = is_valid_new_player(gsi_public_player_state)
         if not is_new_game_player:
-            print(f"[BUFFER] Player {account_id} is NOT a fresh game player (health={gsi_public_player_state.get('health')}, lvl={gsi_public_player_state.get('level')}, w={gsi_public_player_state.get('wins')}, l={gsi_public_player_state.get('losses')}) — buffering anyway (mid-game join)")
+            log_verbose(f"[BUFFER] Player {account_id} is NOT a fresh game player (health={gsi_public_player_state.get('health')}, lvl={gsi_public_player_state.get('level')}, w={gsi_public_player_state.get('wins')}, l={gsi_public_player_state.get('losses')}) - buffering anyway (mid-game join)")
         
         # Check current unique players before adding
         unique_players_before = set(acc_id for _, _, acc_id in match_state.public_player_buffer)
@@ -212,7 +225,7 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         if is_new_player:
             print(f"[BUFFER] New player found: {account_id} ({unique_count}/8 unique players in buffer, {len(match_state.public_player_buffer)} total entries)")
         else:
-            print(f"[BUFFER] Update for existing player: {account_id} ({unique_count}/8 unique players in buffer, {len(match_state.public_player_buffer)} total entries)")
+            log_verbose(f"[BUFFER] Update for existing player: {account_id} ({unique_count}/8 unique players in buffer, {len(match_state.public_player_buffer)} total entries)")
         
         if unique_count == 8:
             print(f"[BUFFER] Match detected! Found 8 unique players. Processing buffer...")
@@ -249,11 +262,13 @@ def process_public_player_state(gsi_public_player_state, timestamp):
     sequence_num = gsi_public_player_state['sequence_number']
     
     # --- DETECT NEW GAME (sequence number reset) ---
-    # If sequence number drops significantly, the game has restarted
+    # Payloads regularly contain older states (several blocks, and both the game's built-in sample
+    # config and ours post here), so a lower sequence number alone is not a new game. Only treat it
+    # as one when the state also looks like a fresh game.
     if account_id in match_state.sequences:
         old_seq = match_state.sequences[account_id]
-        if sequence_num < old_seq - 10:  # Significant drop = new game
-            print(f"[MATCH ABANDONED] Sequence reset detected for {account_id} ({old_seq}→{sequence_num})")
+        if sequence_num < old_seq - 10 and is_valid_new_player(gsi_public_player_state):
+            print(f"[MATCH ABANDONED] Sequence reset detected for {account_id} ({old_seq} -> {sequence_num})")
             abandon_match(match_state.match_id, timestamp, reason="Sequence number reset (new game)")
             # Re-process this player in buffer mode (match_state is now reset)
             # Fall through to the buffering logic at the top of this function
@@ -279,7 +294,7 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         is_health_reset = (new_health == 100 and old_health < 100)
         
         if is_fresh_game or is_slot_change or is_health_reset:
-            print(f"[MATCH ABANDONED] New game detected for client owner (health: {old_health}→{new_health}, level: {old_level}→{new_level}, slot: {old_slot}→{new_slot})")
+            print(f"[MATCH ABANDONED] New game detected for client owner (health: {old_health} -> {new_health}, level: {old_level} -> {new_level}, slot: {old_slot} -> {new_slot})")
             abandon_match(match_state.match_id, timestamp, reason="Client owner started new game")
             # Re-process this player in buffer mode (match_state is now reset)
             return process_public_player_state(gsi_public_player_state, timestamp)
@@ -296,7 +311,7 @@ def process_public_player_state(gsi_public_player_state, timestamp):
     
     # Queue for DB write - use processed data
     db_write_queue.put(('insert_snapshot', match_state.match_id, 'public_player', account_id, processed_public_state, timestamp))
-    print(f"[GSI] Queued public snapshot for player {account_id}, match {match_state.match_id}, queue size: {db_write_queue.qsize()}")
+    log_verbose(f"[GSI] Queued public snapshot for player {account_id}, match {match_state.match_id}, queue size: {db_write_queue.qsize()}")
     
     # Detect changes from previous state
     previous_state = change_detector.get_previous_state(match_state.match_id, account_id)
@@ -360,6 +375,9 @@ def process_gsi_data(gsi_payload):
         
         # Extract player states from payload structure
         gsi_private_player_states, gsi_public_player_states = extract_player_states_from_payload(gsi_payload, timestamp)
+        # Blocks can arrive newest-first; process oldest-first so newer states win.
+        gsi_private_player_states.sort(key=lambda s: s[0].get('sequence_number', 0))
+        gsi_public_player_states.sort(key=lambda s: s[0].get('sequence_number', 0))
         
         any_updates = False
         

@@ -10,7 +10,7 @@ from queue import Queue
 
 from .database import UnderlordsDatabaseManager
 from .utils import generate_match_id, is_valid_new_player, get_highest_hp_player
-from .config import socketio
+from .config import socketio, log_verbose
 from .change_detector import change_detector
 from typing import Optional, Tuple
 
@@ -660,7 +660,7 @@ def process_buffered_data(match_id: str, timestamp: datetime):
         processed_public_state = process_and_store_gsi_public_player_state(account_id, gsi_state, time)
         match_state.sequences[account_id] = sequence
         db_write_queue.put(('insert_snapshot', match_id, 'public_player', account_id, processed_public_state, time))
-        print(f"[BUFFER] Queued buffered public snapshot for player {account_id}, match {match_id}")
+        log_verbose(f"[BUFFER] Queued buffered public snapshot for player {account_id}, match {match_id}")
     
     # Process private player states - find and process latest in one pass
     # Filter out stale private states from a previous match by comparing timestamps
@@ -696,7 +696,7 @@ def process_buffered_data(match_id: str, timestamp: datetime):
     if latest_gsi_private_player_state is not None:
         processed_private_state = process_and_store_gsi_private_player_state(latest_gsi_private_player_state, latest_private_time)
         db_write_queue.put(('insert_snapshot', match_id, 'private_player', None, processed_private_state, latest_private_time))
-        print(f"[BUFFER] Queued buffered private snapshot for match {match_id}")
+        log_verbose(f"[BUFFER] Queued buffered private snapshot for match {match_id}")
         
         _resolve_private_player_account_id(latest_gsi_private_player_state)
     
@@ -704,5 +704,5 @@ def process_buffered_data(match_id: str, timestamp: datetime):
     # This ensures the first real-time update can detect changes against the last buffered snapshot
     for account_id, processed_state in match_state.latest_processed_public_player_states.items():
         change_detector.update_previous_state(match_id, account_id, processed_state)
-        print(f"[BUFFER] Initialized change detector previous state for player {account_id}, match {match_id}")
+        log_verbose(f"[BUFFER] Initialized change detector previous state for player {account_id}, match {match_id}")
 

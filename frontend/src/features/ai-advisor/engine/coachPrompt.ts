@@ -29,12 +29,18 @@ export const buildCoachPrompt = (input: {
   enemies: EnemyReport[];
   gaps: string[];
   question?: string;
+  underlords?: { summary: string; disabled: string[]; mine: string | null };
 }): string => {
   const { ctx, units, myBuild, strategies, enemies, gaps } = input;
   const name = (id: number) => ctx.profiles.get(id)?.name ?? `#${id}`;
   const lines: string[] = [COACH_RULES, '', '## Game state (from the Strategy Engine)'];
 
   lines.push(`Level: ${ctx.level || 'unknown'}`);
+  if (input.underlords) {
+    lines.push(`My underlord: ${input.underlords.mine ?? 'unknown'}`);
+    lines.push('Underlord abilities enabled in this game version:', input.underlords.summary);
+    if (input.underlords.disabled.length) lines.push(`Disabled in this version (do not recommend): ${input.underlords.disabled.join(', ')}`);
+  }
   lines.push(`My board: ${units.map((u) => `${name(u.unitId)} ${stars(u.rank)}`).join(', ') || 'empty'}`);
   lines.push(`My items: ${ctx.ownedItems.map((i) => i.name).join(', ') || 'none'}`);
 

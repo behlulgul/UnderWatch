@@ -2,6 +2,7 @@
 Utility Functions - Pure utility functions with no state dependencies
 """
 import hashlib
+import zlib
 from typing import Dict, List
 
 
@@ -65,8 +66,9 @@ def generate_bot_account_id(gsi_public_player_state) -> int:
     if bot_name is None:
         raise ValueError("Bot player missing 'bot_persona_name' in public_player_state")
     
-    # Hash to value 0-999999, then multiply by 1000 to get "000" ending
-    hash_value = abs(hash(bot_name)) % 1000000  # 0 to 999999
+    # Hash to value 0-999999, then multiply by 1000 to get "000" ending.
+    # crc32 (not hash()) so the same bot keeps its id across server restarts.
+    hash_value = zlib.crc32(bot_name.encode('utf-8')) % 1000000  # 0 to 999999
     return hash_value * 1000  # Results in 0, 1000, 2000, ..., 999999000
 
 

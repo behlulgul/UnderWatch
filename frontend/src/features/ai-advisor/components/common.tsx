@@ -104,16 +104,28 @@ export const NeedsTeam = ({ engine, what }: { engine: AdvisorEngine; what: strin
   </Empty>
 );
 
-/** 8x4 board, front row on top (closest to the enemy). */
-export const MiniBoard = ({ placements, heroesData }: { placements: Placement[]; heroesData: HeroesData | null }) => (
+/** 8x4 board, front row on top (closest to the enemy). `marks` highlights cells by "x,y". */
+export const MiniBoard = ({
+  placements,
+  heroesData,
+  marks,
+}: {
+  placements: Placement[];
+  heroesData: HeroesData | null;
+  marks?: Map<string, 'move' | 'ok' | 'target'>;
+}) => (
   <div className="adv-board">
     {[3, 2, 1, 0].map((y) => (
       <div key={y} className="adv-board__row">
         <span className="adv-board__label">{y === 3 ? 'Front' : y === 0 ? 'Back' : ''}</span>
         {Array.from({ length: 8 }, (_, x) => {
           const p = placements.find((pl) => pl.x === x && pl.y === y);
+          const mark = marks?.get(`${x},${y}`);
           return (
-            <div key={x} className={`adv-board__cell ${p ? `adv-board__cell--${p.role.split(' ')[0]!.toLowerCase()}` : ''}`}>
+            <div
+              key={x}
+              className={`adv-board__cell ${p ? `adv-board__cell--${p.role.split(' ')[0]!.toLowerCase()}` : ''} ${mark ? `adv-board__cell--mark-${mark}` : ''}`}
+            >
               {p && <HeroIcon unitId={p.unitId} heroesData={heroesData} rank={p.rank} label={false} />}
             </div>
           );

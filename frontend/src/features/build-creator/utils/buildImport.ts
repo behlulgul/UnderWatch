@@ -188,13 +188,63 @@ const matchOption = <T extends string>(value: unknown, options: readonly T[]): T
 
 const ITEM_NAME_BY_KEY = new Map(Object.values(ITEM_NAMES).map((name) => [normalize(name), name]));
 
-type BuildMeta = Pick<Build, 'tier' | 'difficulty' | 'playstyle' | 'underlord' | 'items' | 'flexibleHeroes'>;
+type BuildMeta = Pick<
+  Build,
+  | 'tier'
+  | 'difficulty'
+  | 'playstyle'
+  | 'underlord'
+  | 'underlordPosition'
+  | 'underlordStyle'
+  | 'underlordReason'
+  | 'underlordAlternatives'
+  | 'items'
+  | 'flexibleHeroes'
+>;
+
+/** Underlord abilities in the configured game version, used to check imported "fighting styles". */
+export interface ImportOptions {
+  underlordAbilities?: { name: string; enabled: string[]; disabled: string[] }[];
+}
+
+const parsePosition = (raw: unknown): { row: number; col: number } | null | 'invalid' => {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const row = toInt(r.row);
+  const col = toInt(r.col ?? r.column);
+  if (row !== null && col !== null && row >= 1 && row <= BOARD_ROWS && col >= 1 && col <= BOARD_COLS) return { row, col };
+  return 'invalid';
+};
+
+const matchUnderlord = (value: unknown) => {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const key = normalize(value);
+  return UNDERLORDS.find((u) => key.startsWith(normalize(u))) ?? null;
+};
+
+/**
+ * Check a free-text fighting style ("Damage Support - Enthrall") against the underlord's abilities:
+ * the game data has no fighting-style ids, only abilities, so this is the closest verifiable check.
+ */
+const checkStyle = (underlord: string, style: string, options: ImportOptions, warnings: string[]) => {
+  const info = options.underlordAbilities?.find((u) => u.name === underlord);
+  if (!info) return;
+  const text = normalize(style);
+  const disabled = info.disabled.filter((a) => normalize(a) && text.includes(normalize(a)));
+  const enabled = info.enabled.filter((a) => normalize(a) && text.includes(normalize(a)));
+  if (disabled.length) {
+    warnings.push(`${underlord} "${style}": ${disabled.join(', ')} is disabled in this game version - this style can't be used as written.`);
+  } else if (!enabled.length) {
+    warnings.push(`${underlord} "${style}": not a game ability name - kept as an unverified note (available: ${info.enabled.join(', ')}).`);
+  }
+};
 
 const parseBuildMeta = (
   obj: Record<string, unknown>,
   resolveHero: (name: string) => number | null,
   unitIds: Set<number>,
-  warnings: string[]
+  warnings: string[],
+  options: ImportOptions = {}
 ): BuildMeta => {
   const meta: BuildMeta = {};
 
@@ -208,11 +258,49 @@ const parseBuildMeta = (
   meta.difficulty = pick('difficulty', BUILD_DIFFICULTIES);
   meta.playstyle = pick('playstyle', BUILD_PLAYSTYLES);
 
-  if (typeof obj.underlord === 'string' && obj.underlord.trim()) {
-    const key = normalize(obj.underlord);
-    const underlord = UNDERLORDS.find((u) => key.startsWith(normalize(u)));
+  // Accepts "Hobgen" or { "recommended": "Hobgen", "fightingStyle": "...", "position": {...}, "reason": "...", "alternatives": [...] }.
+  const rawUnderlord = obj.underlord as unknown;
+  const underlordObj =
+    rawUnderlord && typeof rawUnderlord === 'object' ? (rawUnderlord as Record<string, unknown>) : null;
+  const underlordName = typeof rawUnderlord === 'string' ? rawUnderlord : (underlordObj?.recommended ?? underlordObj?.name ?? underlordObj?.hero);
+  if (typeof underlordName === 'string' && underlordName.trim()) {
+    const underlord = matchUnderlord(underlordName);
     if (underlord) meta.underlord = underlord;
-    else warnings.push(`Unknown underlord "${obj.underlord}" (use ${UNDERLORDS.join(' / ')}) - ignored.`);
+    else warnings.push(`Unknown underlord "${underlordName}" (use ${UNDERLORDS.join(' / ')}) - ignored.`);
+  }
+  const pos = parsePosition(obj.underlordPosition ?? underlordObj?.position);
+  if (meta.underlord && pos === 'invalid') warnings.push('Underlord position is outside the board (rows 1-4, cols 1-8) - ignored.');
+  else if (meta.underlord && pos && pos !== 'invalid') meta.underlordPosition = pos;
+
+  if (meta.underlord && underlordObj) {
+    const style = underlordObj.fightingStyle ?? underlordObj.style;
+    if (typeof style === 'string' && style.trim()) {
+      meta.underlordStyle = style.trim();
+      checkStyle(meta.underlord, meta.underlordStyle, options, warnings);
+    }
+    if (typeof underlordObj.reason === 'string' && underlordObj.reason.trim()) meta.underlordReason = underlordObj.reason.trim();
+    if (Array.isArray(underlordObj.alternatives)) {
+      const alternatives: NonNullable<Build['underlordAlternatives']> = [];
+      for (const alt of underlordObj.alternatives) {
+        const a = (typeof alt === 'string' ? { hero: alt } : alt) as Record<string, unknown> | null;
+        const name = matchUnderlord(a?.hero ?? a?.name ?? a?.recommended);
+        if (!a || !name) {
+          warnings.push('Skipped an alternative underlord that is not Anessix / Enno / Hobgen / Jull.');
+          continue;
+        }
+        if (name === meta.underlord || alternatives.some((x) => x.name === name)) continue;
+        const altPos = parsePosition(a.position);
+        const altStyle = typeof (a.fightingStyle ?? a.style) === 'string' ? String(a.fightingStyle ?? a.style).trim() : undefined;
+        if (altStyle) checkStyle(name, altStyle, options, warnings);
+        alternatives.push({
+          name,
+          ...(altStyle ? { style: altStyle } : {}),
+          ...(altPos && altPos !== 'invalid' ? { position: altPos } : {}),
+          ...(typeof a.reason === 'string' && a.reason.trim() ? { reason: a.reason.trim() } : {}),
+        });
+      }
+      if (alternatives.length) meta.underlordAlternatives = alternatives;
+    }
   }
 
   const items = toStringList(obj.items).map((item) => {
@@ -253,7 +341,8 @@ const parseBuild = (
   raw: unknown,
   index: number,
   resolveHero: (name: string) => number | null,
-  makeId: () => string
+  makeId: () => string,
+  options: ImportOptions = {}
 ): { preview?: ImportedBuildPreview; error?: string } => {
   const label = `Build ${index + 1}`;
   if (!raw || typeof raw !== 'object') return { error: `${label}: not an object.` };
@@ -337,7 +426,7 @@ const parseBuild = (
 
   if (placed.length === 0) return { error: `${name}: none of the heroes could be recognised.` };
 
-  const meta = parseBuildMeta(obj, resolveHero, new Set(placed.map((u) => u.unit_id)), warnings);
+  const meta = parseBuildMeta(obj, resolveHero, new Set(placed.map((u) => u.unit_id)), warnings, options);
   const now = new Date().toISOString();
   return {
     preview: {
@@ -351,7 +440,8 @@ const parseBuild = (
 export const parseBuildImport = (
   text: string,
   heroesData: HeroesData | null,
-  makeId: () => string
+  makeId: () => string,
+  options: ImportOptions = {}
 ): BuildImportResult => {
   let data: unknown;
   try {
@@ -372,7 +462,7 @@ export const parseBuildImport = (
   const resolveHero = createHeroResolver(heroesData);
   const result: BuildImportResult = { builds: [], errors: [] };
   rawBuilds.forEach((raw, i) => {
-    const { preview, error } = parseBuild(raw, i, resolveHero, makeId);
+    const { preview, error } = parseBuild(raw, i, resolveHero, makeId, options);
     if (preview) result.builds.push(preview);
     if (error) result.errors.push(error);
   });
@@ -420,7 +510,7 @@ export const planBuildImport = (previews: ImportedBuildPreview[], existing: Buil
 };
 
 /** Prompt to paste into ChatGPT so it answers in the import format, using this game's hero list. */
-export const buildChatGptPrompt = (heroesData: HeroesData | null): string => {
+export const buildChatGptPrompt = (heroesData: HeroesData | null, underlordAbilities?: string): string => {
   const byTier = new Map<number, string[]>();
   for (const hero of getBuildableHeroes(heroesData)) {
     const synergies = (hero.keywords || [])
@@ -441,7 +531,7 @@ export const buildChatGptPrompt = (heroesData: HeroesData | null): string => {
 Use ONLY heroes from this list (exact names, alliances in brackets):
 ${heroLines}
 
-Underlords: ${UNDERLORDS.join(', ')}
+Underlords: ${UNDERLORDS.join(', ')}${underlordAbilities ? `\nUnderlord abilities available in this game version (ultimates are disabled - do not rely on them):\n${underlordAbilities}` : ''}
 
 Answer with ONLY one JSON code block in exactly this format, no other text:
 {
@@ -452,7 +542,7 @@ Answer with ONLY one JSON code block in exactly this format, no other text:
       "tier": "S",
       "difficulty": "Medium",
       "playstyle": "Balanced",
-      "underlord": "Hobgen",
+      "underlord": { "recommended": "Hobgen", "position": { "row": 2, "col": 4 } },
       "items": ["Blink Dagger", "Mekansm"],
       "heroes": [
         { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true }
@@ -469,7 +559,7 @@ Rules:
 - "row": 1 = front line (closest to the enemy, tanks) ... 4 = back line (ranged carries, supports).
 - "col": 1-8 from left to right. Every hero needs a unique row/col pair.
 - "tier": S, A or B. "difficulty": Easy, Medium or Hard. "playstyle": Aggressive, Defensive or Balanced.
-- "underlord": the recommended underlord from the list above.
+- "underlord": the recommended underlord from the list above, chosen for this build's heroes and the abilities listed, and its board cell (a row/col not used by a hero).
 - "items": 3-6 key items in priority order (official English item names).
 - "flexible": 2-4 alternative heroes (not already in "heroes") that can replace non-core heroes.`;
 };

@@ -40,6 +40,15 @@ else:
                            "allow_headers": ["Content-Type", "Authorization"]}})
 
 app.config['SECRET_KEY'] = SECRET_KEY
+
+
+def log_verbose(message: str) -> None:
+    """Per-update log line. Only printed in DEBUG: console writes on Windows are slow and the game
+    can send dozens of player states per payload, which would delay live updates."""
+    if DEBUG:
+        print(message)
+
+
 socketio = SocketIO(
     app, 
     cors_allowed_origins="*",

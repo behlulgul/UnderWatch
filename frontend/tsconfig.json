@@ -22,8 +22,7 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
 
-    /* Path aliases */
-    "baseUrl": ".",
+    /* Path aliases (resolved relative to this file; baseUrl is deprecated) */
     "paths": {
       "@/*": ["./src/*"]
     }

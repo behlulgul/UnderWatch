@@ -50,17 +50,18 @@ A strategy coach built on the game data (hero hint tags, alliances, stats, abili
 | Tab | What it does |
 | --- | --- |
 | **Team Optimizer** | The original live optimizer (see below). |
-| **Build Advisor** | Ranks your saved builds (e.g. S/A tier builds imported from ChatGPT) against your game: how much you already own, copies left in the pool, alliances, counters to your current opponents and item fit. Shows core / flexible / missing heroes, alliance targets, item priorities, strengths, weaknesses and a step-by-step plan to get there from your board, plus alternative builds. Filter or compare S vs A tier. |
+| **Build Advisor** | Ranks your saved builds (e.g. S/A tier builds imported from ChatGPT) against your game: how much you already own, copies left in the pool, alliances, counters to your current opponents and item fit. Shows core / flexible / missing heroes, alliance targets, item priorities, strengths, weaknesses and a step-by-step plan to get there from your board, plus alternative builds. Filter or compare S vs A tier. For every build it also shows the **best Underlord**, two **alternatives** (and when they are better), a **situational pick** against your current opponents, the Underlord's **board cell** (row/column, frontline/middle/backline) with alternative positions against area damage or divers, the hero positioning board, the best items per hero and what the build is strong or weak into. |
 | **My Build** | Active and almost-complete alliances, the value of each of your heroes, replace candidates, the best heroes to add and what to do next. |
 | **Enemies** | For each opponent: main damage source, core heroes, active alliances, threats, weaknesses, counter heroes (with confidence), item adjustments and positioning tips. |
 | **Items** | Best holders for the items you own and the best items for any hero. Rotated-out items and items a hero can't use (ranged-only, needs an ability) are never suggested. |
-| **Positioning** | A recommended formation for your board, adjusted for opponents that dive your back line or deal heavy area/spell damage. |
+| **Positioning** | A recommended formation for your board, adjusted for opponents that dive your back line or deal heavy area/spell damage. **Position Optimizer** shows your board next to the target formation with a step-by-step move list (including swaps) and ticks moves off live as you make them in the game. UnderWatch can't move units itself - the game's data feed is read-only. |
 | **Hero Synergy** | Best partners for any hero, with its ability, stats and traits. Works without a match. |
 
 - **No match?** My Build, Items and Positioning can analyse a saved build instead of your live board. Build Advisor and Hero Synergy work offline too.
 - **Coach rules:** every recommendation explains why, with advantages (+), disadvantages (−) and alternatives. My Build ranks your **top 3 strategies** (saved builds, or alliance plans when you have none), says which one is best and why, and splits **short-term** actions from the **long-term** goal. The **Limited information** box lists what the advisor can't see (no match, unknown opponent boards, no items…).
 - **Copy coach prompt:** copies a ChatGPT prompt with these coaching rules plus the engine's full analysis (board, alliances, hero values, strategies, opponents, data gaps). The engine's data is the source of truth; ChatGPT only explains and reasons about it. Add an optional question before copying.
 - **Scoring weights:** the ranking uses hero synergy 25%, alliance value 20%, counter effectiveness 20%, item compatibility 15%, survivability 10% and game phase suitability 10%. Change them with **Scoring weights**.
+- **Underlords:** evaluated from the abilities that are enabled in this game version's data (`abilities.json`). In the shipped data every ultimate (e.g. Enthrall, Let's Go Crazy, Happy Hour) is disabled, so they are never used. Talent effects are not in the game data and are not considered. The Position Optimizer includes your Underlord's cell during a match.
 
 #### Team Optimizer
 
@@ -115,6 +116,8 @@ The format is plain JSON with hero names. You can also write it yourself:
 - Only `name` and `heroes` are required. Heroes without a position are placed automatically, front rows first.
 - Up to 10 heroes per build. Common nicknames (`KotL`, `NP`, `Treant`, `WK`…) are recognised, and unknown heroes are skipped with a warning.
 - Importing a build whose name already exists (case-insensitive) **updates** that build instead of creating a duplicate. Its pin is kept.
+- `underlord` can also be an object: `{ "recommended": "Hobgen", "fightingStyle": "...", "position": { "row": 2, "col": 4 }, "reason": "...", "alternatives": [{ "hero": "Jull", "fightingStyle": "...", "position": {...}, "reason": "..." }] }`. This advice is stored as **unverified**. The game data has no fighting-style ids, so style names are checked against the underlord's abilities: styles that rely on an ability disabled in this version (e.g. Enthrall) get a warning. The AI Advisor re-scores the stored picks for every build and against your live opponents.
+- The import preview shows the alliances each build actually activates according to the game data, so you can check ChatGPT's claims before saving.
 
 **Pin a build** with the pin icon in the build list. Pinned builds are listed first, and the first one opens automatically when you open the Build Creator. All build-guide fields can also be edited in the **Build guide** section, and core heroes can be set by clicking a hero on the board.
 

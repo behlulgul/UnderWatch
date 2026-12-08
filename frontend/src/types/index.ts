@@ -339,6 +339,13 @@ export type BuildTier = (typeof BUILD_TIERS)[number];
 export type BuildDifficulty = (typeof BUILD_DIFFICULTIES)[number];
 export type BuildPlaystyle = (typeof BUILD_PLAYSTYLES)[number];
 
+export interface ImportedUnderlordOption {
+  name: string;
+  style?: string;
+  position?: { row: number; col: number };
+  reason?: string;
+}
+
 export interface Build {
   id: string;            // UUID
   name: string;
@@ -351,6 +358,12 @@ export interface Build {
   difficulty?: BuildDifficulty;
   playstyle?: BuildPlaystyle;
   underlord?: string;
+  /** Underlord cell suggested by an imported build (row 1 = front, col 1-8). */
+  underlordPosition?: { row: number; col: number };
+  /** Imported (unverified) underlord advice, kept so the engine can re-score it live. */
+  underlordStyle?: string;
+  underlordReason?: string;
+  underlordAlternatives?: ImportedUnderlordOption[];
   items?: string[];
   flexibleHeroes?: number[]; // Alternative heroes (unit ids) that can replace non-core heroes
   featured?: boolean;        // Pinned: listed first and opened by default in the Build Creator

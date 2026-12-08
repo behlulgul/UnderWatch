@@ -19,6 +19,8 @@ const INITIAL_TEMPERATURE = 2.0;
 const COOLING_RATE = 0.9995;
 const MIN_TEMPERATURE = 0.01;
 const BATCH_SIZE = 20;
+/** Stop searching once cooled down and no better team was found for this many iterations. */
+const CONVERGED_AFTER = 3000;
 
 interface ExplorerState {
   bestTeam: number[];
@@ -277,12 +279,32 @@ export function useTeamExplorer(
   useEffect(() => {
     let cancelled = false;
     let rafId: number;
+    let lastImprovement = 0;
+    let lastPublishedScore = -Infinity;
+
+    const publish = (state: ExplorerState) => {
+      const { poolCounts: pc, pins: pn, heroesData: hd } = inputsRef.current;
+      if (!hd) return;
+      setIterations(state.iterations);
+      // Re-rendering the whole page is the expensive part - only do it when the best team changed.
+      if (state.bestScore === lastPublishedScore) return;
+      lastPublishedScore = state.bestScore;
+      const rec = buildRecommendation(
+        state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current,
+        boardIdsRef.current, shopIdsRef.current, isNowModeRef.current, ownedRanksRef.current
+      );
+      setResult(rec);
+    };
 
     const explore = () => {
       if (cancelled) return;
       const state = stateRef.current;
       if (!state) { rafId = requestAnimationFrame(explore); return; }
-      const { poolCounts: pc, pins: pn, heroesData: hd, priorities: pr } = inputsRef.current;
+      const { poolCounts: pc, heroesData: hd, priorities: pr } = inputsRef.current;
+      if (state.iterations === 0) {
+        lastImprovement = 0;
+        lastPublishedScore = state.bestScore;
+      }
 
       for (let i = 0; i < BATCH_SIZE; i++) {
         const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
@@ -296,19 +318,16 @@ export function useTeamExplorer(
         if (state.currentScore > state.bestScore) {
           state.bestTeam = [...state.currentTeam];
           state.bestScore = state.currentScore;
+          lastImprovement = state.iterations;
         }
         state.temperature = Math.max(MIN_TEMPERATURE, state.temperature * COOLING_RATE);
         state.iterations++;
       }
 
-      if (state.iterations % 500 < BATCH_SIZE && hd) {
-        const rec = buildRecommendation(
-          state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current,
-          boardIdsRef.current, shopIdsRef.current, isNowModeRef.current, ownedRanksRef.current
-        );
-        setResult(rec);
-        setIterations(state.iterations);
-      }
+      const converged = state.temperature <= MIN_TEMPERATURE && state.iterations - lastImprovement > CONVERGED_AFTER;
+      if (state.iterations % 500 < BATCH_SIZE || converged) publish(state);
+      // Converged: stop using the CPU until the game state (or a setting) changes and resets the search.
+      if (converged) return;
 
       rafId = requestAnimationFrame(explore);
     };

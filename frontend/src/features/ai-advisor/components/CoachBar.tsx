@@ -4,6 +4,7 @@ import { buildCoachPrompt } from '../engine/coachPrompt';
 import { analyzeEnemy } from '../engine/enemy';
 import { analyzeMyBuild } from '../engine/scoring';
 import { dataGaps, rankStrategies } from '../engine/strategy';
+import { disabledAbilityNames, underlordAbilitySummary } from '../engine/underlords';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 
 /** Shows what the advisor can't see and copies an LLM prompt grounded in the engine's results. */
@@ -31,6 +32,13 @@ export const CoachBar = ({ engine }: { engine: AdvisorEngine }) => {
       enemies: ctx.enemies.map((e) => analyzeEnemy(e, ctx)),
       gaps,
       question,
+      underlords: engine.underlords.length
+        ? {
+            summary: underlordAbilitySummary(engine.underlords),
+            disabled: disabledAbilityNames(engine.underlords),
+            mine: team.underlordName ?? null,
+          }
+        : undefined,
     });
     try {
       await navigator.clipboard.writeText(prompt);

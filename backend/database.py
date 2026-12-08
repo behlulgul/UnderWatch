@@ -101,6 +101,12 @@ class UnderlordsDatabaseManager:
         """Initialize database connection and create tables if they don't exist."""
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row  # Enable column access by name
+        # WAL + NORMAL sync: much cheaper commits for the high-rate snapshot writes, still crash-safe.
+        try:
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            self.conn.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.DatabaseError as e:
+            print(f"[DB] Could not enable WAL mode: {e}")
         self.create_tables()
         self.migrate_add_round_columns()
         self.migrate_rename_items_column()

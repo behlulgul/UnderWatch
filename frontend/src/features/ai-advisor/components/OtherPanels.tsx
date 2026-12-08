@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
+import { Move } from 'lucide-react';
 import { ItemDisplay } from '@/components/ui/ItemDisplay';
 import { useItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
 import { useAbilitiesData } from '@/features/heroes/hooks/useAbilitiesData';
 import { formatAbilityDescription, getAbilityDescription } from '@/components/ui/AbilityDisplay/utils';
 import { allianceName } from '../engine/alliances';
 import { bestHoldersForItem, bestItemsForHero, type ItemContext } from '../engine/items';
-import { recommendFormation } from '../engine/positioning';
+import { planMoves, recommendFormation, type Placement } from '../engine/positioning';
+import { recommendUnderlordCell } from '../engine/underlords';
 import { DEFAULT_WEIGHTS, WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
 import { bestPartners } from '../engine/synergy';
 import { analyzeTeam } from '../engine/team';
@@ -128,11 +130,48 @@ export const ItemsPanel = ({ engine }: { engine: AdvisorEngine }) => {
 export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const { ctx, team, heroesData } = engine;
   const [against, setAgainst] = useState<string>('all');
+  const [optimizing, setOptimizing] = useState(false);
   const enemies = against === 'all' ? ctx.enemies : ctx.enemies.filter((e) => e.name === against);
   const formation = useMemo(() => {
-    const analysis = analyzeTeam(team.units, ctx.profiles);
-    return recommendFormation(analysis.units, enemies.map((e) => e.analysis));
-  }, [team, ctx.profiles, enemies]);
+    // Only units on the board are positioned; the formation must not depend on their current cells.
+    const units = team.boardUnits.length ? team.boardUnits.map((u) => ({ unitId: u.unitId, rank: u.rank })) : team.units;
+    const analysis = analyzeTeam(units, ctx.profiles);
+    const heroFormation = recommendFormation(analysis.units, enemies.map((e) => e.analysis));
+    const info = engine.underlords.find((u) => u.name === team.underlordName);
+    if (!info || !team.underlordUnit) return heroFormation;
+    const cell = recommendUnderlordCell(info, heroFormation.placements, ctx.profiles, analysis, enemies.map((e) => e.analysis));
+    return {
+      placements: [
+        ...heroFormation.placements,
+        { unitId: info.unitId, rank: team.underlordUnit.rank, name: info.name, role: 'Underlord' as const, x: cell.x, y: cell.y },
+      ],
+      notes: [`${info.name}: row ${cell.row}, col ${cell.col} (${cell.zone}) - ${cell.why}`, ...heroFormation.notes],
+    };
+  }, [team, ctx.profiles, enemies, engine.underlords]);
+  const boardUnits = useMemo(
+    () => (team.underlordUnit ? [...team.boardUnits, team.underlordUnit] : team.boardUnits),
+    [team]
+  );
+  const plan = useMemo(() => planMoves(boardUnits, formation), [boardUnits, formation]);
+
+  const roleOfKey = new Map(plan.targets.map((t) => [t.key, t.role]));
+  const currentPlacements: Placement[] = boardUnits.map((u) => ({
+    unitId: u.unitId,
+    rank: u.rank,
+    name: ctx.profiles.get(u.unitId)?.name ?? team.underlordName ?? '',
+    role: roleOfKey.get(u.key) ?? 'Melee damage',
+    x: u.x,
+    y: u.y,
+  }));
+  const moving = new Set(plan.steps.map((s) => s.key));
+  const nowMarks = new Map<string, 'move' | 'ok'>(
+    boardUnits.map((u) => [`${u.x},${u.y}`, moving.has(u.key) ? 'move' : 'ok'] as const)
+  );
+  const targetMarks = new Map<string, 'target' | 'ok'>(
+    plan.targets.map((t) => [`${t.x},${t.y}`, moving.has(t.key) ? 'target' : 'ok'] as const)
+  );
+  const cell = (p: { x: number; y: number }) => `row ${4 - p.y}, col ${p.x + 1}`;
+  const done = plan.inPlace === plan.total && plan.total > 0;
 
   return (
     <div className="adv-stack">
@@ -151,9 +190,67 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
             </select>
           </label>
         )}
+        {team.boardUnits.length > 0 && (
+          <button
+            type="button"
+            className={`adv-weights-btn adv-optimizer-btn ${optimizing ? 'is-active' : ''}`}
+            onClick={() => setOptimizing((v) => !v)}
+          >
+            <Move size={14} /> {optimizing ? 'Close Position Optimizer' : 'Position Optimizer'}
+          </button>
+        )}
       </div>
       {!team.units.length ? (
         <NeedsTeam engine={engine} what="a formation" />
+      ) : optimizing ? (
+        <>
+          <Card
+            title="Position Optimizer"
+            aside={
+              <span className={done ? 'adv-good' : 'adv-muted'}>
+                {done ? 'All units in place ✓' : `${plan.inPlace}/${plan.total} units in place`}
+              </span>
+            }
+          >
+            <p className="adv-note">
+              UnderWatch can't move units for you - the game's data feed is read-only. Drag the heroes in the game during the
+              preparation phase; {engine.source === 'live' ? 'each step is ticked off automatically as the game reports the new positions.' : 'this is a saved build, so nothing updates live.'}
+            </p>
+            {engine.source === 'live' && engine.roundPhase === 'combat' && (
+              <p className="adv-con">Combat phase - units can't be moved until the next preparation phase.</p>
+            )}
+            <div className="adv-grid2">
+              <div>
+                <h4 className="adv-sub">Now</h4>
+                <MiniBoard placements={currentPlacements} heroesData={heroesData} marks={nowMarks} />
+              </div>
+              <div>
+                <h4 className="adv-sub">Target{plan.mirrored ? ' (mirrored to save moves)' : ''}</h4>
+                <MiniBoard placements={plan.targets} heroesData={heroesData} marks={targetMarks} />
+              </div>
+            </div>
+          </Card>
+          <Card title={done ? 'Done' : `Moves (${plan.steps.length})`}>
+            {plan.steps.length ? (
+              <ol className="adv-moves">
+                {plan.steps.map((s) => (
+                  <li key={s.key}>
+                    <HeroIcon unitId={s.unitId} heroesData={heroesData} />
+                    <span>
+                      {cell(s.from)} → <strong>{cell(s.to)}</strong>
+                      {s.swapWith && <span className="adv-muted"> (swaps with {s.swapWith})</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <Empty>Your board already matches the recommended formation.</Empty>
+            )}
+            <p className="adv-note">Row 1 is the front row (closest to the enemy), columns count from the left - same orientation as the Player Boards page.</p>
+            <h4 className="adv-sub">Why this formation</h4>
+            <Reasons items={formation.notes.length ? formation.notes : ['Standard formation: tanks in front, damage behind.']} max={6} />
+          </Card>
+        </>
       ) : (
         <div className="adv-grid2">
           <Card title="Recommended formation">
