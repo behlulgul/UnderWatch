@@ -278,7 +278,7 @@ flowchart ${getOrientation()}
     UpdateMemory[("Update In-Memory State<br/>match_state object<br/><small>game_logic.py::process_and_store_*</small>")]
     QueueDB["Queue DB Write<br/>db_write_queue.put()<br/><small>gsi_processor.py::process_gsi_data()</small>"]
     DBWriter["DB Writer Thread<br/>Background worker<br/><small>gsi_processor.py::db_writer_worker()</small>"]
-    SQLiteDB[("SQLite Database<br/>underlords_gsi_v3.db<br/><small>database.py::UnderlordsDatabaseManager</small>")]
+    SQLiteDB[("SQLite Database<br/>underwatch.db<br/><small>database.py::UnderlordsDatabaseManager</small>")]
     
     EmitUpdate["Emit WebSocket Update<br/>emit_realtime_update()<br/><small>game_logic.py</small>"]
     WebSocket["WebSocket<br/>Broadcast to clients<br/><small>websocket.py</small>"]

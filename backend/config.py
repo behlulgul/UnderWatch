@@ -13,7 +13,7 @@ load_dotenv(os.path.join(data_dir(), '.env'))
 
 # Configuration from environment variables
 DEBUG = os.getenv('DEBUG', 'false').lower() == 'true'
-SECRET_KEY = os.getenv('SECRET_KEY', 'underlords_gsi_secret_key')
+SECRET_KEY = os.getenv('SECRET_KEY', 'underwatch_secret_key')
 LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO')
 
 # GSI endpoint is fixed by game configuration

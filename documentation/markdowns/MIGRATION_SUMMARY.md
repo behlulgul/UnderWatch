@@ -2,7 +2,7 @@
 
 ## Overview
 
-Successfully migrated the Underlords GSI frontend from vanilla HTML/CSS/JavaScript to a modern React + TypeScript stack.
+Successfully migrated the Underwatch frontend from vanilla HTML/CSS/JavaScript to a modern React + TypeScript stack.
 
 ## What Was Migrated
 

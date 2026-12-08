@@ -22,7 +22,7 @@ def resource_dir() -> str:
 
 def data_dir() -> str:
     """Writable directory for the database and user .env file."""
-    override = os.getenv('UNDERLORDS_DATA_DIR')
+    override = os.getenv('UNDERWATCH_DATA_DIR') or os.getenv('UNDERLORDS_DATA_DIR')
     if override:
         path = override
     elif is_frozen():
@@ -45,5 +45,17 @@ def frontend_build_dir() -> str:
     return os.path.join(resource_dir(), 'frontend', 'dist')
 
 
+DATABASE_FILENAME = 'underwatch.db'
+LEGACY_DATABASE_FILENAME = 'underlords_gsi_v5.db'
+
+
 def database_path() -> str:
-    return os.path.join(data_dir(), 'underlords_gsi_v5.db')
+    path = os.path.join(data_dir(), DATABASE_FILENAME)
+    legacy = os.path.join(data_dir(), LEGACY_DATABASE_FILENAME)
+    # Keep match history and builds saved before the rename
+    if not os.path.exists(path) and os.path.exists(legacy):
+        try:
+            os.rename(legacy, path)
+        except OSError:
+            return legacy
+    return path

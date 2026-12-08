@@ -1,5 +1,5 @@
 """
-Database manager for Dota Underlords GSI data.
+Underwatch database manager for Dota Underlords GSI data.
 Uses SQLite for efficient storage and real-time querying.
 """
 
@@ -17,7 +17,7 @@ PlayerCategory = Literal['public_player', 'private_player']
 
 
 class UnderlordsDatabaseManager:
-    """Manages SQLite database for Underlords GSI data."""
+    """Manages the Underwatch SQLite database (GSI snapshots, matches, builds)."""
     
     # Field mapping constants for public snapshots
     # Single source of truth: (db_column_name, gsi_field_name, is_json)

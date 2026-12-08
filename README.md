@@ -146,7 +146,7 @@ uv run python launcher.py            # add --no-browser to skip opening the brow
 
 `build_exe.ps1` (or `build_exe.bat`) builds the frontend and packages everything with PyInstaller into `release\Underwatch.exe`.
 
-Environment overrides: `UNDERLORDS_DATA_DIR` (database/.env location; defaults to the repo root from source and `%LOCALAPPDATA%\Underwatch` for the exe) and `UNDERLORDS_PATH` (Underlords install folder, if auto-detection fails).
+Environment overrides: `UNDERWATCH_DATA_DIR` (database/.env location; defaults to the repo root from source and `%LOCALAPPDATA%\Underwatch` for the exe) and `UNDERLORDS_PATH` (Underlords install folder, if auto-detection fails).
 
 ## Project Structure
 
@@ -241,7 +241,7 @@ underwatch/
 ├── dev_log_img/                # Development log screenshots
 ├── requirements.txt            # Python dependencies
 ├── README.md                   # This file
-└── underlords_gsi_v*.db        # SQLite database files
+└── underwatch.db               # SQLite database (match history and builds)
 ```
 
 ## Feature Showcase

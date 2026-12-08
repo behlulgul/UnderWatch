@@ -1,5 +1,10 @@
 import { SettingsSection } from '../../SettingsSection/SettingsSection';
 import { SettingsGroup } from '../../SettingsGroup/SettingsGroup';
+import { BookOpen, Bug, ExternalLink, FolderGit2 } from 'lucide-react';
+import { BrandLogo } from '@/components/shared/BrandLogo/BrandLogo';
+
+const REPO_URL = 'https://github.com/behlulgul/underwatch';
+const APP_VERSION = '1.0.0';
 
 export const AboutSettings = () => {
   return (
@@ -24,12 +29,13 @@ export const AboutSettings = () => {
             gap: '20px',
             padding: '8px'
           }}>
-            <div style={{ textAlign: 'center', padding: '20px 0' }}>
+            <div style={{ textAlign: 'center', padding: '20px 0', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <BrandLogo size={64} />
               <h3 style={{
                 color: 'var(--text-color)',
                 fontSize: '28px',
                 fontWeight: 700,
-                margin: '0 0 8px 0'
+                margin: '12px 0 4px 0'
               }}>
                 Underwatch
               </h3>
@@ -38,7 +44,7 @@ export const AboutSettings = () => {
                 fontSize: '16px',
                 margin: 0
               }}>
-                Version 3.0
+                Version {APP_VERSION}
               </p>
             </div>
 
@@ -54,7 +60,7 @@ export const AboutSettings = () => {
                 lineHeight: '1.6',
                 margin: 0
               }}>
-                A modern web application for tracking and visualizing Dota Underlords matches in real-time using Game State Integration (GSI).
+                Underwatch is a real-time companion for Dota Underlords. It reads the game's Game State Integration (GSI) feed to show a live scoreboard, shop odds, AI build advice and your match history.
               </p>
             </div>
 
@@ -75,7 +81,9 @@ export const AboutSettings = () => {
                 margin: 0,
                 paddingLeft: '20px'
               }}>
+                <li>One-click setup: finds the game and connects it automatically</li>
                 <li>Real-time match tracking via GSI</li>
+                <li>AI Advisor for what to buy and build next</li>
                 <li>Interactive scoreboard with customizable columns</li>
                 <li>Match history and detailed statistics</li>
                 <li>Highly customizable appearance settings</li>
@@ -99,7 +107,7 @@ export const AboutSettings = () => {
             gap: '12px'
           }}>
             <a
-              href="https://github.com"
+              href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -125,13 +133,13 @@ export const AboutSettings = () => {
                 e.currentTarget.style.background = 'var(--primary-color)';
               }}
             >
-              <span style={{ fontSize: '24px' }}>📦</span>
+              <FolderGit2 size={20} color="var(--brand)" />
               <span style={{ flex: 1 }}>GitHub Repository</span>
-              <span style={{ fontSize: '16px' }}>↗</span>
+              <ExternalLink size={16} color="var(--text-muted)" />
             </a>
 
             <a
-              href="https://github.com/issues"
+              href={`${REPO_URL}/issues`}
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -157,13 +165,13 @@ export const AboutSettings = () => {
                 e.currentTarget.style.background = 'var(--primary-color)';
               }}
             >
-              <span style={{ fontSize: '24px' }}>🐛</span>
+              <Bug size={20} color="var(--brand)" />
               <span style={{ flex: 1 }}>Report an Issue</span>
-              <span style={{ fontSize: '16px' }}>↗</span>
+              <ExternalLink size={16} color="var(--text-muted)" />
             </a>
 
             <a
-              href="https://github.com/docs"
+              href={`${REPO_URL}#readme`}
               target="_blank"
               rel="noopener noreferrer"
               style={{
@@ -189,9 +197,9 @@ export const AboutSettings = () => {
                 e.currentTarget.style.background = 'var(--primary-color)';
               }}
             >
-              <span style={{ fontSize: '24px' }}>📚</span>
+              <BookOpen size={20} color="var(--brand)" />
               <span style={{ flex: 1 }}>Documentation</span>
-              <span style={{ fontSize: '16px' }}>↗</span>
+              <ExternalLink size={16} color="var(--text-muted)" />
             </a>
           </div>
         </SettingsGroup>
