@@ -5,7 +5,7 @@ export interface BrandLogoProps {
   className?: string;
 }
 
-/** App mark: a gold crowned crest. Also used as the favicon (public/favicon.svg). */
+/** App mark: a crowned, watching eye on a gold crest. Keep in sync with assets/logo.svg and public/favicon.svg. */
 export const BrandLogo = ({ size = 32, className = '' }: BrandLogoProps) => {
   const id = useId().replace(/:/g, '');
   return (
@@ -15,7 +15,7 @@ export const BrandLogo = ({ size = 32, className = '' }: BrandLogoProps) => {
       viewBox="0 0 64 64"
       className={className}
       role="img"
-      aria-label="Underwatch"
+      aria-label="UnderWatch"
     >
       <defs>
         <linearGradient id={`${id}-gold`} x1="0" y1="0" x2="1" y2="1">
@@ -27,6 +27,11 @@ export const BrandLogo = ({ size = 32, className = '' }: BrandLogoProps) => {
           <stop offset="0" stopColor="#232937" />
           <stop offset="1" stopColor="#0f1218" />
         </linearGradient>
+        <radialGradient id={`${id}-iris`} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#fff1c4" />
+          <stop offset="0.55" stopColor="#f2b544" />
+          <stop offset="1" stopColor="#b4641c" />
+        </radialGradient>
       </defs>
       <path
         d="M32 4 L56 12 V30 C56 45 46 55 32 60 C18 55 8 45 8 30 V12 Z"
@@ -35,8 +40,17 @@ export const BrandLogo = ({ size = 32, className = '' }: BrandLogoProps) => {
         strokeWidth="3"
         strokeLinejoin="round"
       />
-      <path d="M19 39 L21.5 23 L28 30.5 L32 19 L36 30.5 L42.5 23 L45 39 Z" fill={`url(#${id}-gold)`} />
-      <rect x="19" y="42" width="26" height="4.5" rx="1.5" fill={`url(#${id}-gold)`} />
+      <path d="M23.5 21 L25 13 L29 17 L32 11 L35 17 L39 13 L40.5 21 Z" fill={`url(#${id}-gold)`} />
+      <path
+        d="M14 36 C20 28 26 25 32 25 C38 25 44 28 50 36 C44 44 38 47 32 47 C26 47 20 44 14 36 Z"
+        fill="#0f1218"
+        stroke={`url(#${id}-gold)`}
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="32" cy="36" r="8" fill={`url(#${id}-iris)`} />
+      <ellipse cx="32" cy="36" rx="2.2" ry="6" fill="#0f1218" />
+      <circle cx="35" cy="33" r="1.4" fill="#fff8e0" />
     </svg>
   );
 };

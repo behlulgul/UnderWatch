@@ -1,5 +1,5 @@
 """
-Underwatch: unified GSI listener + web app for Dota Underlords.
+UnderWatch: unified GSI listener + web app for Dota Underlords.
 Combines both services in one process for maximum speed.
 """
 
@@ -46,7 +46,7 @@ def run(on_ready=None):
     on_ready: optional callback invoked in a background thread right before the server starts.
     """
     print("\n" + "="*60)
-    print("  Underwatch - GSI listener + web app")
+    print("  UnderWatch - GSI listener + web app")
     print("="*60)
     print(f"Dashboard: http://localhost:{GSI_PORT}/dashboard" if PRODUCTION else "Dashboard: http://localhost:5173/dashboard")
     print("="*60)

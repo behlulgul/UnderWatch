@@ -72,12 +72,12 @@ export const SetupGuide = ({ className = '' }: SetupGuideProps) => {
         <li className="setup-guide__step">
           <StepMarker state={serverOk ? 'done' : 'active'} index={1} />
           <div className="setup-guide__step-body">
-            <div className="setup-guide__step-title">Underwatch is running</div>
+            <div className="setup-guide__step-title">UnderWatch is running</div>
             {error ? (
               <div className="setup-guide__error">{error}</div>
             ) : (
               <div className="setup-guide__hint">
-                {status ? 'Keep the Underwatch window open while you play.' : 'Checking…'}
+                {status ? 'Keep the UnderWatch window open while you play.' : 'Checking…'}
               </div>
             )}
           </div>
@@ -86,7 +86,7 @@ export const SetupGuide = ({ className = '' }: SetupGuideProps) => {
         <li className="setup-guide__step">
           <StepMarker state={configOk ? 'done' : serverOk ? 'active' : 'todo'} index={2} />
           <div className="setup-guide__step-body">
-            <div className="setup-guide__step-title">Connect the game to Underwatch</div>
+            <div className="setup-guide__step-title">Connect the game to UnderWatch</div>
             {configOk && (
               <div className="setup-guide__hint">
                 Game integration file installed.

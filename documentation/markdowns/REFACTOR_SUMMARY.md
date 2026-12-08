@@ -1,7 +1,7 @@
 # Atomic Design Refactor - Complete Summary
 
 ## Overview
-Successfully refactored the Underwatch (Dota Underlords GSI) application to follow Atomic Design principles while creating a Spotify-like single-app experience. All existing design and functionality has been preserved.
+Successfully refactored the UnderWatch (Dota Underlords GSI) application to follow Atomic Design principles while creating a Spotify-like single-app experience. All existing design and functionality has been preserved.
 
 ## What Was Accomplished
 

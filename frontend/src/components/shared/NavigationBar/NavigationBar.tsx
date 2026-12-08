@@ -110,11 +110,11 @@ export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBar
       aria-label="Main navigation"
     >
       <div className="navigation-bar__header">
-        <Link to="/dashboard" className="navigation-bar__brand" title="Underwatch">
+        <Link to="/dashboard" className="navigation-bar__brand" title="UnderWatch">
           <BrandLogo size={30} />
           {!collapsed && (
             <span className="navigation-bar__brand-text">
-              <span className="navigation-bar__brand-name">Underwatch</span>
+              <span className="navigation-bar__brand-name">UnderWatch</span>
               <span className="navigation-bar__brand-tag">Underlords</span>
             </span>
           )}
@@ -169,7 +169,7 @@ export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBar
         )}
 
         <div className="navigation-bar__status-group">
-          <div className="navigation-bar__status" title={`Underwatch server: ${SERVER_TEXT[status] ?? status}`}>
+          <div className="navigation-bar__status" title={`UnderWatch server: ${SERVER_TEXT[status] ?? status}`}>
             <Server size={15} className="navigation-bar__status-icon" />
             {!collapsed && <span className="navigation-bar__status-label">Server</span>}
             {!collapsed && <span className="navigation-bar__status-value">{SERVER_TEXT[status] ?? status}</span>}

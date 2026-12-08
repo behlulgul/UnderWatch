@@ -1,5 +1,5 @@
 # ============================================================
-# Builds Underwatch.exe - a single file that runs the whole app.
+# Builds UnderWatch.exe - a single file that runs the whole app.
 # Usage: double-click build_exe.bat, or
 #        powershell -ExecutionPolicy Bypass -File build_exe.ps1
 # Requires: Python 3.10+ and Node.js 18+ on PATH (only for building, not for running the exe).
@@ -41,11 +41,12 @@ try {
     Run 'npm' @('run', 'build')
 } finally { Pop-Location }
 
-Step 'Packaging Underwatch.exe'
+Step 'Packaging UnderWatch.exe'
 Run $venvPython @(
     '-m', 'PyInstaller', 'launcher.py',
     '--noconfirm', '--clean', '--onefile', '--console',
-    '--name', 'Underwatch',
+    '--name', 'UnderWatch',
+    '--icon', "$PSScriptRoot\assets\logo.ico",
     '--distpath', 'release',
     '--workpath', 'build\pyinstaller',
     '--specpath', 'build\pyinstaller',
@@ -53,7 +54,7 @@ Run $venvPython @(
     '--hidden-import', 'engineio.async_drivers.threading'
 )
 
-$exe = Join-Path $PSScriptRoot 'release\Underwatch.exe'
+$exe = Join-Path $PSScriptRoot 'release\UnderWatch.exe'
 Write-Host "`nDone! Your app is ready:" -ForegroundColor Green
 Write-Host "  $exe" -ForegroundColor White
 Write-Host "Double-click it to start. You can copy it anywhere (e.g. your Desktop)." -ForegroundColor Gray

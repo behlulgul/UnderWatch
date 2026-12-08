@@ -1,5 +1,5 @@
 """
-One-click launcher for Underwatch, the Dota Underlords companion.
+One-click launcher for UnderWatch, the Dota Underlords companion.
 
 Runs the backend with the pre-built web UI, sets up the game's GSI config automatically,
 and opens the app in the default browser. This is the entry point for the packaged .exe.
@@ -36,7 +36,7 @@ def _prepare_console():
     try:
         import ctypes
         kernel32 = ctypes.windll.kernel32
-        kernel32.SetConsoleTitleW('Underwatch')
+        kernel32.SetConsoleTitleW('UnderWatch')
         # Disable QuickEdit: a stray click in the console would otherwise freeze the server.
         handle = kernel32.GetStdHandle(-10)
         mode = ctypes.c_uint32()
@@ -71,7 +71,7 @@ def _open_browser_when_ready(open_browser: bool):
         time.sleep(0.5)
     print('-' * 60)
     print(f'  Ready! Open {APP_URL}')
-    print('  Keep this window open while you play. Close it to stop Underwatch.')
+    print('  Keep this window open while you play. Close it to stop UnderWatch.')
     print('-' * 60, flush=True)
     if open_browser:
         webbrowser.open(APP_URL)
@@ -82,11 +82,11 @@ def main() -> int:
     open_browser = '--no-browser' not in sys.argv
 
     print('=' * 60)
-    print('  Underwatch - Dota Underlords companion')
+    print('  UnderWatch - Dota Underlords companion')
     print('=' * 60)
 
     if _helper_already_running():
-        print('Underwatch is already running - opening it in your browser.')
+        print('UnderWatch is already running - opening it in your browser.')
         if open_browser:
             webbrowser.open(APP_URL)
         time.sleep(2)

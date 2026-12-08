@@ -3,7 +3,7 @@ import { SettingsGroup } from '../../SettingsGroup/SettingsGroup';
 import { BookOpen, Bug, ExternalLink, FolderGit2 } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo/BrandLogo';
 
-const REPO_URL = 'https://github.com/behlulgul/underwatch';
+const REPO_URL = 'https://github.com/behlulgul/UnderWatch';
 const APP_VERSION = '1.0.0';
 
 export const AboutSettings = () => {
@@ -37,7 +37,7 @@ export const AboutSettings = () => {
                 fontWeight: 700,
                 margin: '12px 0 4px 0'
               }}>
-                Underwatch
+                UnderWatch
               </h3>
               <p style={{
                 color: 'var(--text-secondary, #b9bbbe)',
@@ -60,7 +60,7 @@ export const AboutSettings = () => {
                 lineHeight: '1.6',
                 margin: 0
               }}>
-                Underwatch is a real-time companion for Dota Underlords. It reads the game's Game State Integration (GSI) feed to show a live scoreboard, shop odds, AI build advice and your match history.
+                UnderWatch is a real-time companion for Dota Underlords. It reads the game's Game State Integration (GSI) feed to show a live scoreboard, shop odds, AI build advice and your match history.
               </p>
             </div>
 

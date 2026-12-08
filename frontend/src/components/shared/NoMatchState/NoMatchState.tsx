@@ -19,7 +19,7 @@ export const NoMatchState = ({ className = '' }: NoMatchStateProps) => {
       title={needsSetup ? 'Connect the game first' : 'No live match yet'}
       message={
         needsSetup
-          ? 'Dota Underlords is not set up to send data to Underwatch yet. It only takes a click.'
+          ? 'Dota Underlords is not set up to send data to UnderWatch yet. It only takes a click.'
           : 'Start a match in Dota Underlords - this page fills in automatically.'
       }
       showSpinner={!needsSetup}

@@ -26,7 +26,7 @@ export const useSetupStatus = () => {
       setStatus(await apiService.getSetupStatus());
       setError(null);
     } catch {
-      setError('Cannot reach Underwatch. Make sure the app is running.');
+      setError('Cannot reach UnderWatch. Make sure the app is running.');
     }
   }, []);
 

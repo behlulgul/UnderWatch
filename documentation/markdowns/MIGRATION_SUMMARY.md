@@ -2,7 +2,7 @@
 
 ## Overview
 
-Successfully migrated the Underwatch frontend from vanilla HTML/CSS/JavaScript to a modern React + TypeScript stack.
+Successfully migrated the UnderWatch frontend from vanilla HTML/CSS/JavaScript to a modern React + TypeScript stack.
 
 ## What Was Migrated
 

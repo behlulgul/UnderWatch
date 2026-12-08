@@ -39,7 +39,7 @@ Then open http://localhost:3000 in your browser.
 ### Option 3: One-Click Launcher / Exe
 
 `python launcher.py` does the production run for you (installs the game's GSI config, opens the browser).
-Double-click `build_exe.bat` to package it as `release\Underwatch.exe`.
+Double-click `build_exe.bat` to package it as `release\UnderWatch.exe`.
 
 ## First Time Setup
 
@@ -97,7 +97,7 @@ npm install
 ### Project Structure
 
 ```
-underwatch/
+UnderWatch/
 ├── backend/                    # Python backend
 │   ├── __init__.py
 │   ├── app.py                  # Main application entry point
@@ -111,7 +111,8 @@ underwatch/
 │   ├── paths.py                # Resource/data paths (source vs packaged exe)
 │   └── utils.py                # Utility functions
 ├── launcher.py                 # One-click launcher (exe entry point)
-├── build_exe.ps1 / .bat        # Builds release\Underwatch.exe
+├── build_exe.ps1 / .bat        # Builds release\UnderWatch.exe
+├── assets/                     # Logo (logo.svg, logo-banner.svg, logo.png, logo.ico for the exe)
 ├── frontend/                   # React frontend
 │   ├── src/
 │   │   ├── components/         # Shared React components

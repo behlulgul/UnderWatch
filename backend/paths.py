@@ -4,7 +4,7 @@ Filesystem locations that differ between running from source and running as a pa
 import os
 import sys
 
-APP_NAME = 'Underwatch'
+APP_NAME = 'UnderWatch'
 LEGACY_APP_NAME = 'UnderlordsHelper'
 
 

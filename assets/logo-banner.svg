@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 112" width="480" height="112">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.5" stop-color="#f2b544"/>
+      <stop offset="1" stop-color="#d9822b"/>
+    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232937"/>
+      <stop offset="1" stop-color="#0f1218"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff1c4"/>
+      <stop offset="0.55" stop-color="#f2b544"/>
+      <stop offset="1" stop-color="#b4641c"/>
+    </radialGradient>
+    <linearGradient id="text" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a3"/>
+      <stop offset="1" stop-color="#e09a35"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 8) scale(1.5)">
+    <path d="M32 4 L56 12 V30 C56 45 46 55 32 60 C18 55 8 45 8 30 V12 Z" fill="url(#bg)" stroke="url(#gold)" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M23.5 21 L25 13 L29 17 L32 11 L35 17 L39 13 L40.5 21 Z" fill="url(#gold)"/>
+    <path d="M14 36 C20 28 26 25 32 25 C38 25 44 28 50 36 C44 44 38 47 32 47 C26 47 20 44 14 36 Z" fill="#0f1218" stroke="url(#gold)" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="32" cy="36" r="8" fill="url(#iris)"/>
+    <ellipse cx="32" cy="36" rx="2.2" ry="6" fill="#0f1218"/>
+    <circle cx="35" cy="33" r="1.4" fill="#fff8e0"/>
+  </g>
+  <text x="114" y="66" font-family="Rajdhani, 'Segoe UI', Arial, sans-serif" font-size="50" font-weight="700" letter-spacing="1" fill="url(#text)">UnderWatch</text>
+  <text x="117" y="92" font-family="Rajdhani, 'Segoe UI', Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="3.5" fill="#8a93a6">DOTA UNDERLORDS COMPANION</text>
+</svg>
