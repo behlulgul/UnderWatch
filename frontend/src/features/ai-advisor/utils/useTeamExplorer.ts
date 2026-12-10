@@ -2,62 +2,22 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import type { HeroesData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import { getHeroName } from '@/utils/heroHelpers';
+import type { ExplorerInMessage, ExplorerProgressMessage } from './teamExplorer.worker';
 import {
-  scoreTeamWithPower,
+  createTeamScorer,
   buildRecommendation,
   type FullTeamRecommendation,
   type PinState,
   type StatPriorities,
 } from './advisorCalculator';
 
-// ============================================================
-// Simulated Annealing — continuous exploration-exploitation
-// ============================================================
-
 const ENDGAME_TEAM_SIZE = 10;
 const INITIAL_TEMPERATURE = 2.0;
-const COOLING_RATE = 0.9995;
-const MIN_TEMPERATURE = 0.01;
-const BATCH_SIZE = 20;
-/** Stop searching once cooled down and no better team was found for this many iterations. */
-const CONVERGED_AFTER = 3000;
 
 interface ExplorerState {
   bestTeam: number[];
   bestScore: number;
-  currentTeam: number[];
-  currentScore: number;
-  temperature: number;
-  iterations: number;
 }
-
-function mutate(
-  team: number[],
-  lockedIndices: Set<number>,
-  candidateIds: number[],
-): number[] {
-  if (candidateIds.length === 0) return team;
-  const swappable = team.map((_, i) => i).filter(i => !lockedIndices.has(i));
-  if (swappable.length === 0) return team;
-
-  const slotIdx = swappable[Math.floor(Math.random() * swappable.length)];
-  if (slotIdx === undefined) return team;
-  const teamSet = new Set(team);
-
-  let attempts = 0;
-  let newId: number = candidateIds[0] ?? -1;
-  do {
-    const idx = Math.floor(Math.random() * candidateIds.length);
-    newId = candidateIds[idx] ?? -1;
-    attempts++;
-  } while ((newId === -1 || teamSet.has(newId)) && attempts < 50);
-  if (newId === -1 || teamSet.has(newId)) return team;
-
-  const newTeam = [...team];
-  newTeam[slotIdx] = newId;
-  return newTeam;
-}
-
 // ============================================================
 // Hook
 // ============================================================
@@ -82,12 +42,15 @@ export function useTeamExplorer(
   const ownedCopiesRef = useRef(new Map<number, number>());
   const ownedRanksRef = useRef(new Map<number, number>());
   const playerLevelRef = useRef(1);
-  const lockedIndices = useRef(new Set<number>());
-  const candidateIds = useRef<number[]>([]);
   const rollBudgetRef = useRef(30);
   const boardIdsRef = useRef(new Set<number>());
   const shopIdsRef = useRef(new Set<number>());
   const isNowModeRef = useRef(false);
+  const workerRef = useRef<Worker | null>(null);
+  const jobIdRef = useRef(0);
+  const jobPoolCountsRef = useRef<Map<number, PoolCount>>(new Map());
+  /** Inputs of the last search - updates that don't change them (e.g. other players' HP) don't restart it. */
+  const signatureRef = useRef('');
 
   const resetSeed = useCallback(() => {
     const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr, teamSize: ts } = inputsRef.current;
@@ -168,6 +131,16 @@ export function useTeamExplorer(
     boardIdsRef.current = boardSet;
     shopIdsRef.current = shopSet;
 
+    const signature = JSON.stringify([
+      ts, isNowMode, effectiveMinLevel, rollBudgetRef.current,
+      [...copies], [...ranks], [...boardSet], [...shopSet],
+      [...lookup.keys()].map(uid => pc.get(uid)?.remaining ?? 0),
+      [...pn.pinnedHeroes], [...pn.pinnedSynergies], pr,
+    ]);
+    if (signature === signatureRef.current && stateRef.current) return;
+    signatureRef.current = signature;
+    const scorer = createTeamScorer(hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current, isNowMode, ranks);
+
     // --- WARM START: reuse previous best team if available ---
     // Most state changes (buy/sell/shop refresh) only affect 1-2 units,
     // so the previous best team is likely still close to optimal.
@@ -231,7 +204,7 @@ export function useTeamExplorer(
           if (!pool || pool.remaining <= 0) continue;
         }
         const candidateTeam = [...teamIds, uid];
-        const sc = hd ? scoreTeamWithPower(candidateTeam, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current, isNowMode, ranks) : 0;
+        const sc = scorer(candidateTeam);
         if (sc > bestSc) { bestSc = sc; bestId = uid; }
       }
       if (bestId === -1) break;
@@ -239,7 +212,6 @@ export function useTeamExplorer(
       teamSet.add(bestId);
     }
 
-    lockedIndices.current = locked;
     // Candidate IDs for simulated annealing mutations
     const cands: number[] = [];
     if (isNowMode) {
@@ -255,86 +227,70 @@ export function useTeamExplorer(
         if (pool && pool.remaining > 0) cands.push(uid);
       }
     }
-    candidateIds.current = cands;
 
-    // Score with the new power-based scoring
-    const score = hd ? scoreTeamWithPower(teamIds, hd, pc, pr, copies, effectiveMinLevel, rollBudgetRef.current, isNowMode, ranks) : 0;
-    stateRef.current = {
-      bestTeam: [...teamIds], bestScore: score,
-      currentTeam: [...teamIds], currentScore: score,
+    const score = scorer(teamIds);
+    stateRef.current = { bestTeam: [...teamIds], bestScore: score };
+    jobPoolCountsRef.current = pc;
+
+    // Show the greedy team immediately; the worker refines it in the background.
+    setResult(buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, effectiveMinLevel, boardSet, shopSet, isNowMode, ranks));
+    setIterations(0);
+
+    const jobId = ++jobIdRef.current;
+    const msg: ExplorerInMessage = {
+      type: 'start',
+      jobId,
+      team: teamIds,
       // Warm start: lower temperature since we're already near optimal
       temperature: isWarmStart ? INITIAL_TEMPERATURE * 0.3 : INITIAL_TEMPERATURE,
-      iterations: 0,
+      locked: [...locked],
+      candidates: cands,
+      poolCounts: [...pc],
+      priorities: pr,
+      ownedCopies: [...copies],
+      ownedRanks: [...ranks],
+      minLevel: effectiveMinLevel,
+      rollBudget: rollBudgetRef.current,
+      isNowMode,
     };
-
-    if (hd) {
-      const rec = buildRecommendation(teamIds, lookup, pc, hd, owned, pn, 0, copies, effectiveMinLevel, boardSet, shopSet, isNowMode, ranks);
-      setResult(rec);
-    }
-    setIterations(0);
+    workerRef.current?.postMessage(msg);
   }, []);
 
-  useEffect(() => { resetSeed(); }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize, resetSeed]);
+  useEffect(() => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL('./teamExplorer.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      return; // No worker support: the greedy team is still shown.
+    }
+    worker.onmessage = (e: MessageEvent<ExplorerProgressMessage>) => {
+      const m = e.data;
+      if (m.type !== 'progress' || m.jobId !== jobIdRef.current) return;
+      const { pins: pn, heroesData: hd } = inputsRef.current;
+      setIterations(m.iterations);
+      const state = stateRef.current;
+      if (!hd || !state || m.bestScore <= state.bestScore) return;
+      stateRef.current = { bestTeam: m.bestTeam, bestScore: m.bestScore };
+      setResult(buildRecommendation(
+        m.bestTeam, heroLookup.current, jobPoolCountsRef.current, hd, ownedIds.current, pn, m.iterations, ownedCopiesRef.current, playerLevelRef.current,
+        boardIdsRef.current, shopIdsRef.current, isNowModeRef.current, ownedRanksRef.current
+      ));
+    };
+    workerRef.current = worker;
+    if (inputsRef.current.heroesData) worker.postMessage({ type: 'data', heroesData: inputsRef.current.heroesData } satisfies ExplorerInMessage);
+    // Force the next reset to post a job to the new worker.
+    signatureRef.current = '';
+    resetSeed();
+    return () => {
+      worker.terminate();
+      workerRef.current = null;
+    };
+  }, [resetSeed]);
 
   useEffect(() => {
-    let cancelled = false;
-    let rafId: number;
-    let lastImprovement = 0;
-    let lastPublishedScore = -Infinity;
+    if (heroesData) workerRef.current?.postMessage({ type: 'data', heroesData } satisfies ExplorerInMessage);
+  }, [heroesData]);
 
-    const publish = (state: ExplorerState) => {
-      const { poolCounts: pc, pins: pn, heroesData: hd } = inputsRef.current;
-      if (!hd) return;
-      setIterations(state.iterations);
-      // Re-rendering the whole page is the expensive part - only do it when the best team changed.
-      if (state.bestScore === lastPublishedScore) return;
-      lastPublishedScore = state.bestScore;
-      const rec = buildRecommendation(
-        state.bestTeam, heroLookup.current, pc, hd, ownedIds.current, pn, state.iterations, ownedCopiesRef.current, playerLevelRef.current,
-        boardIdsRef.current, shopIdsRef.current, isNowModeRef.current, ownedRanksRef.current
-      );
-      setResult(rec);
-    };
-
-    const explore = () => {
-      if (cancelled) return;
-      const state = stateRef.current;
-      if (!state) { rafId = requestAnimationFrame(explore); return; }
-      const { poolCounts: pc, heroesData: hd, priorities: pr } = inputsRef.current;
-      if (state.iterations === 0) {
-        lastImprovement = 0;
-        lastPublishedScore = state.bestScore;
-      }
-
-      for (let i = 0; i < BATCH_SIZE; i++) {
-        const newTeam = mutate(state.currentTeam, lockedIndices.current, candidateIds.current);
-        const newScore = hd ? scoreTeamWithPower(newTeam, hd, pc, pr, ownedCopiesRef.current, playerLevelRef.current, rollBudgetRef.current, isNowModeRef.current, ownedRanksRef.current) : 0;
-        const delta = newScore - state.currentScore;
-
-        if (delta > 0 || Math.random() < Math.exp(delta / state.temperature)) {
-          state.currentTeam = newTeam;
-          state.currentScore = newScore;
-        }
-        if (state.currentScore > state.bestScore) {
-          state.bestTeam = [...state.currentTeam];
-          state.bestScore = state.currentScore;
-          lastImprovement = state.iterations;
-        }
-        state.temperature = Math.max(MIN_TEMPERATURE, state.temperature * COOLING_RATE);
-        state.iterations++;
-      }
-
-      const converged = state.temperature <= MIN_TEMPERATURE && state.iterations - lastImprovement > CONVERGED_AFTER;
-      if (state.iterations % 500 < BATCH_SIZE || converged) publish(state);
-      // Converged: stop using the CPU until the game state (or a setting) changes and resets the search.
-      if (converged) return;
-
-      rafId = requestAnimationFrame(explore);
-    };
-
-    rafId = requestAnimationFrame(explore);
-    return () => { cancelled = true; cancelAnimationFrame(rafId); };
-  }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize]);
-
+  useEffect(() => { resetSeed(); }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize, resetSeed]);
   return { recommendation: result, iterations };
 }

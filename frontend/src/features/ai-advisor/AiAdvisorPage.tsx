@@ -22,7 +22,8 @@ import { SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useAdvisorEngine } from './engine/useAdvisorEngine';
 import { BuildAdvisorPanel } from './components/BuildAdvisorPanel';
 import { EnemyPanel, MyBuildPanel } from './components/MyBuildEnemyPanels';
-import { ItemsPanel, PositioningPanel, SynergyPanel, WeightsPanel } from './components/OtherPanels';
+import { PositioningPanel, SynergyPanel, WeightsPanel } from './components/OtherPanels';
+import { ItemAdvisorPanel } from './components/ItemAdvisorPanel';
 import { CoachBar } from './components/CoachBar';
 import './components/AdvisorPanels.css';
 
@@ -81,7 +82,7 @@ export const AiAdvisorPage = () => {
           {tab === 'builds' && <BuildAdvisorPanel engine={engine} />}
           {tab === 'mine' && <MyBuildPanel engine={engine} />}
           {tab === 'enemies' && <EnemyPanel engine={engine} />}
-          {tab === 'items' && <ItemsPanel engine={engine} />}
+          {tab === 'items' && <ItemAdvisorPanel engine={engine} />}
           {tab === 'positioning' && <PositioningPanel engine={engine} />}
           {tab === 'synergy' && <SynergyPanel engine={engine} />}
         </div>

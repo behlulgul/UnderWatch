@@ -133,6 +133,8 @@ export interface HeroProfile {
   maxMana: number;
   /** Per star level (index 0 = 1★). */
   dps: number[];
+  /** Average damage per attack at 1★. */
+  hitDamage: number;
   health: number[];
   armor: number;
   magicResist: number;
@@ -193,6 +195,7 @@ const buildProfile = (h: HeroData): HeroProfile => {
     range: h.attackRange ?? 1,
     maxMana: h.maxmana ?? 0,
     dps,
+    hitDamage: (at(h.damageMin, 0) + at(h.damageMax, 0)) / 2,
     health,
     armor,
     magicResist,

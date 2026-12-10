@@ -1,131 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Move } from 'lucide-react';
-import { ItemDisplay } from '@/components/ui/ItemDisplay';
-import { useItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
 import { useAbilitiesData } from '@/features/heroes/hooks/useAbilitiesData';
 import { formatAbilityDescription, getAbilityDescription } from '@/components/ui/AbilityDisplay/utils';
 import { allianceName } from '../engine/alliances';
-import { bestHoldersForItem, bestItemsForHero, type ItemContext } from '../engine/items';
 import { planMoves, recommendFormation, type Placement } from '../engine/positioning';
 import { recommendUnderlordCell } from '../engine/underlords';
 import { DEFAULT_WEIGHTS, WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
 import { bestPartners } from '../engine/synergy';
 import { analyzeTeam } from '../engine/team';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
-import { Card, Empty, EstimateNote, HeroIcon, LetterBadge, MiniBoard, NeedsTeam, Reasons, TeamSourcePicker, TraitTags } from './common';
-
-const useItemContext = (engine: AdvisorEngine): ItemContext => {
-  const { ctx, team } = engine;
-  return useMemo(() => {
-    const counts = new Map<number, number>();
-    for (const id of new Set(team.units.map((u) => u.unitId))) {
-      for (const kw of ctx.profiles.get(id)?.keywords ?? []) counts.set(kw, (counts.get(kw) ?? 0) + 1);
-    }
-    return { allProfiles: ctx.allProfiles, teamKeywordCounts: counts, enemies: ctx.enemies.map((e) => e.analysis) };
-  }, [ctx, team]);
-};
-
-export const ItemsPanel = ({ engine }: { engine: AdvisorEngine }) => {
-  const { ctx, team, heroesData } = engine;
-  const { itemsLocalization } = useItemsLocalization();
-  const itemCtx = useItemContext(engine);
-  const teamHeroes = useMemo(
-    () => [...new Set(team.units.map((u) => u.unitId))].map((id) => ctx.profiles.get(id)).filter((p) => !!p) as NonNullable<ReturnType<typeof ctx.profiles.get>>[],
-    [team, ctx]
-  );
-  const heroChoices = teamHeroes.length ? teamHeroes : ctx.allProfiles;
-  const [heroId, setHeroId] = useState<number | null>(null);
-  const hero = heroChoices.find((h) => h.id === heroId) ?? heroChoices[0];
-  const ranked = useMemo(() => (hero ? bestItemsForHero(hero, ctx.items, itemCtx, 9) : []), [hero, ctx.items, itemCtx]);
-  const equipItems = ctx.ownedItems.filter((i) => i.kind !== 'placeable');
-
-  return (
-    <div className="adv-stack">
-      <TeamSourcePicker engine={engine} />
-      {engine.source === 'live' && (
-        <Card title="Your items - best holders">
-          {equipItems.length === 0 ? (
-            <Empty>{engine.hasLiveTeam ? 'You have no items yet.' : 'Your items appear here during a match.'}</Empty>
-          ) : teamHeroes.length === 0 ? (
-            <Empty>Put heroes on your board to get holder suggestions.</Empty>
-          ) : (
-            <table className="adv-table">
-              <tbody>
-                {equipItems.map((item, idx) => {
-                  const holders = bestHoldersForItem(item, teamHeroes, itemCtx);
-                  return (
-                    <tr key={`${item.id}-${idx}`}>
-                      <td className="adv-item">
-                        <ItemDisplay items={item.raw} itemsLocalization={itemsLocalization} size="small" />
-                        <span>{item.name}</span>
-                      </td>
-                      <td>
-                        {holders.map((h, i) => (
-                          <div key={h.hero.id} className={i ? 'adv-muted' : ''}>
-                            <LetterBadge letter={h.score.priority} /> {h.hero.name}
-                            {i === 0 && <Reasons items={h.score.reasons} max={2} />}
-                          </div>
-                        ))}
-                        {!holders.length && <span className="adv-muted">No legal holder on your board</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </Card>
-      )}
-
-      <Card
-        title="Best items for a hero"
-        aside={
-          <select value={hero?.id ?? ''} onChange={(e) => setHeroId(Number(e.target.value))}>
-            {heroChoices.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
-        }
-      >
-        {hero && (
-          <>
-            <div className="adv-hero-line">
-              <HeroIcon unitId={hero.id} heroesData={heroesData} /> <TraitTags profile={hero} />
-            </div>
-            <table className="adv-table">
-              <tbody>
-                {ranked.slice(0, 6).map((s, i) => (
-                  <tr key={s.item.id}>
-                    <td className="adv-item">
-                      <ItemDisplay items={s.item.raw} itemsLocalization={itemsLocalization} size="small" />
-                      <span>
-                        {s.item.name} <span className="adv-muted">· tier {s.item.tier}</span>
-                      </span>
-                    </td>
-                    <td>
-                      <LetterBadge letter={s.priority} />
-                    </td>
-                    <td>
-                      <Reasons items={s.reasons} max={3} />
-                      {i === 0 && ranked.length > 6 && (
-                        <span className="adv-muted">Alternatives: {ranked.slice(6).map((a) => a.item.name).join(', ')}</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="adv-note">
-              Only items available in this game version are listed; items the hero can't use (ranged-only, needs an ability) are excluded.
-            </p>
-          </>
-        )}
-      </Card>
-    </div>
-  );
-};
+import { Card, Empty, EstimateNote, HeroIcon, MiniBoard, NeedsTeam, Reasons, TeamSourcePicker, TraitTags } from './common';
 
 export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const { ctx, team, heroesData } = engine;

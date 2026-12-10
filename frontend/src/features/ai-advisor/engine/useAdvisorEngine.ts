@@ -10,6 +10,7 @@ import { calculatePoolCounts } from '@/utils/poolCalculator';
 import type { Build, PlayerState } from '@/types';
 import { buildHeroProfiles } from './profiles';
 import { getLegalItems } from './items';
+import { buildAbilityFacts, loadItemWeights, saveItemWeights, type AbilitySet, type ItemWeights, type OwnedItem } from './itemAdvisor';
 import { analyzeTeam, type TeamUnit } from './team';
 import type { BoardUnit } from './positioning';
 import { loadWeights, saveWeights, type EnemyInfo, type GameContext, type ScoringWeights } from './scoring';
@@ -115,6 +116,58 @@ export const useAdvisorEngine = () => {
       .filter((i): i is NonNullable<typeof i> => !!i);
   }, [sourceBuild, me, allItems]);
 
+  const abilityFacts = useMemo(() => {
+    const data = abilitiesData as unknown as { set_balance?: AbilitySet; set_base?: AbilitySet } | null;
+    return buildAbilityFacts(profiles.values(), data?.set_balance ?? data?.set_base);
+  }, [profiles, abilitiesData]);
+
+  /** Owned items with the hero currently holding each one (live only). */
+  const ownedWithHolders = useMemo<OwnedItem[]>(() => {
+    if (sourceBuild || !me) return [];
+    const byEnt = new Map((me.units ?? []).map((u) => [u.entindex, u.unit_id]));
+    return (me.item_slots ?? [])
+      .map((slot) => {
+        const item = allItems.find((i) => i.id === slot.item_id);
+        if (!item || item.kind === 'placeable') return null;
+        const holder = slot.assigned_unit_entindex != null ? (byEnt.get(slot.assigned_unit_entindex) ?? null) : null;
+        return { item, holderId: holder !== null && profiles.has(holder) ? holder : null };
+      })
+      .filter((x): x is OwnedItem => !!x);
+  }, [sourceBuild, me, allItems, profiles]);
+
+  /** Item choices the game is offering right now. */
+  const liveItemChoices = useMemo(() => {
+    if (!currentMatch) return [];
+    const choices = privatePlayer?.oldest_unclaimed_reward?.choices ?? [];
+    return choices
+      .filter((c) => c.available !== false)
+      .map((c) => allItems.find((i) => i.id === c.item_id))
+      .filter((i): i is NonNullable<typeof i> => !!i);
+  }, [currentMatch, privatePlayer, allItems]);
+
+  const [itemWeights, setItemWeightsState] = useState<ItemWeights>(loadItemWeights);
+  const setItemWeights = useCallback((w: ItemWeights) => {
+    setItemWeightsState(w);
+    saveItemWeights(w);
+  }, []);
+
+  /** The saved build being analysed, or the saved build closest to the live board (2+ shared heroes). */
+  const matchedBuild = useMemo<Build | null>(() => {
+    if (sourceBuild) return sourceBuild;
+    const ids = new Set(team.units.map((u) => u.unitId));
+    if (!ids.size) return null;
+    let best: Build | null = null;
+    let bestOverlap = 1;
+    for (const b of savedBuilds) {
+      const overlap = new Set(b.units.map((u) => u.unit_id).filter((id) => ids.has(id))).size;
+      if (overlap > bestOverlap) {
+        best = b;
+        bestOverlap = overlap;
+      }
+    }
+    return best;
+  }, [sourceBuild, team, savedBuilds]);
+
   const poolCounts = useMemo(
     () => (players && heroesData && currentMatch ? calculatePoolCounts(players, heroesData) : new Map()),
     [players, heroesData, currentMatch]
@@ -151,6 +204,13 @@ export const useAdvisorEngine = () => {
     weights,
     setWeights,
     underlords,
+    allItems,
+    abilityFacts,
+    ownedWithHolders,
+    liveItemChoices,
+    itemWeights,
+    setItemWeights,
+    matchedBuild,
   };
 };
 

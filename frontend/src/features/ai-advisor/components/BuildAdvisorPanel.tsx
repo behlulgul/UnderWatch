@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Hammer } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { buildTier, rankBuilds, type BuildEvaluation } from '../engine/builds';
-import { bestItemsForHero } from '../engine/items';
+import { itemPriority, rankItemsForHero, type ItemAdvisorContext } from '../engine/itemAdvisor';
 import type { Placement } from '../engine/positioning';
 import { WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
 import { COUNTER_RULES } from '../engine/team';
@@ -33,11 +33,18 @@ const UnderlordCard = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEng
     () => underlordsForBuild(ev.build, ctx.profiles, ctx.enemies.map((e) => e.analysis), underlords),
     [ev.build, ctx, underlords]
   );
-  const itemCtx = useMemo(() => {
-    const counts = new Map<number, number>();
-    for (const h of ev.heroes) for (const kw of h.profile.keywords) counts.set(kw, (counts.get(kw) ?? 0) + 1);
-    return { allProfiles: ctx.allProfiles, teamKeywordCounts: counts, enemies: ctx.enemies.map((e) => e.analysis) };
-  }, [ev.heroes, ctx]);
+  const itemCtx = useMemo<ItemAdvisorContext>(
+    () => ({
+      facts: engine.abilityFacts,
+      allProfiles: ctx.allProfiles,
+      team: ev.heroes.map((h) => h.profile),
+      build: ev.build,
+      enemies: ctx.enemies,
+      level: ctx.level,
+      weights: engine.itemWeights,
+    }),
+    [ev.heroes, ev.build, ctx, engine.abilityFacts, engine.itemWeights]
+  );
 
   if (!underlords.length) return <Card title="Underlord"><Empty>Loading underlord data…</Empty></Card>;
   const best = advice.best;
@@ -169,8 +176,8 @@ const UnderlordCard = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEng
             {keyHeroes.map((h) => (
               <li key={h.profile.id}>
                 <strong>{h.profile.name}</strong>:{' '}
-                {bestItemsForHero(h.profile, ctx.items, itemCtx, 3)
-                  .map((s) => `${s.item.name} (${s.priority})`)
+                {rankItemsForHero(h.profile, ctx.items, itemCtx, 3)
+                  .map((s) => `${s.item.name} (${itemPriority(s.total)})`)
                   .join(', ')}
               </li>
             ))}

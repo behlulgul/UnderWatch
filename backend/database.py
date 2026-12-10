@@ -544,6 +544,13 @@ class UnderlordsDatabaseManager:
         
         return cursor.lastrowid
     
+    def get_match_status(self, match_id: str) -> Optional[Dict[str, Any]]:
+        """Return {'ended_at': ...} for an existing match, or None if it doesn't exist."""
+        row = self.conn.execute(
+            "SELECT ended_at FROM matches WHERE match_id = ?", (match_id,)
+        ).fetchone()
+        return None if row is None else {'ended_at': row[0]}
+
     def update_match_end_time(self, match_id: str, timestamp: datetime) -> None:
         """Update match ended_at timestamp."""
         self._execute_with_retry(

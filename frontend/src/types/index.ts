@@ -142,6 +142,9 @@ export interface PrivatePlayerState {
   
   // Rewards
   used_item_reward_reroll_this_round: boolean;
+  unclaimed_reward_count?: number | null;
+  /** Item choices currently on offer (null when no item pick is pending). */
+  oldest_unclaimed_reward?: { reward_id?: number; choices?: { item_id: number; available?: boolean }[] } | null;
   
   // Timestamp
   timestamp: string;

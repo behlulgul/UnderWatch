@@ -4,6 +4,7 @@ Consolidates match_state.py, match_manager.py, and game_logic.py
 """
 from datetime import datetime
 from typing import List, Dict
+import hashlib
 import threading
 import time
 from queue import Queue
@@ -109,6 +110,9 @@ class MatchState:
 
 # Global match state
 match_state = MatchState()
+
+# Match ids finished or abandoned during this run (DB end-time writes are queued, so check here too)
+ended_match_ids = set()
 
 
 # ==========================================
@@ -387,8 +391,9 @@ def process_and_store_gsi_private_player_state(gsi_private_player_state: Dict, t
         
         # Challenges & Rewards
         #'challenges': gsi_private_player_state.get('challenges'),
-        #'unclaimed_reward_count': gsi_private_player_state.get('unclaimed_reward_count'),
-        #'oldest_unclaimed_reward': gsi_private_player_state.get('oldest_unclaimed_reward'),
+        'unclaimed_reward_count': gsi_private_player_state.get('unclaimed_reward_count'),
+        # Item choices on offer: {'reward_id': int, 'choices': [{'item_id': int, 'available': bool}]}
+        'oldest_unclaimed_reward': gsi_private_player_state.get('oldest_unclaimed_reward'),
         'used_item_reward_reroll_this_round': gsi_private_player_state.get('used_item_reward_reroll_this_round'),
         #'grants_rewards': gsi_private_player_state.get('grants_rewards'),
         
@@ -446,6 +451,13 @@ def start_new_match(players_data: List[Dict], timestamp: datetime) -> str:
     """Start a new match with the given players."""
     # Generate match_id
     match_id = generate_match_id(players_data)
+    # Bot lobbies reuse the same bots in the same slots, so the id repeats between games.
+    # Reuse it only to resume an unfinished match (e.g. app restarted mid-game).
+    existing = db.get_match_status(match_id)
+    if existing is not None:
+        is_fresh_game = all(is_valid_new_player(p) for p in players_data)
+        if existing['ended_at'] or match_id in ended_match_ids or is_fresh_game:
+            match_id = hashlib.sha256(f"{match_id}_{timestamp.isoformat()}".encode()).hexdigest()[:16]
     
     # Calculate match counts for each player BEFORE creating the match
     # This ensures the count excludes the current match
@@ -516,6 +528,7 @@ def check_match_end(match_id: str, timestamp: datetime) -> bool:
                 # Queue all match end operations as a single transaction
                 db_write_queue.put(('match_end_transaction', match_id, winner_id, timestamp))
                 print(f"[MATCH END] Match {match_id} ended - transaction queued")
+                ended_match_ids.add(match_id)
                 return True
             except Exception as e:
                 print(f"[ERROR] Failed to queue match end transaction: {e}")
@@ -528,6 +541,7 @@ def check_match_end(match_id: str, timestamp: datetime) -> bool:
         print(f"[MATCH END] All {len(match_state.latest_processed_public_player_states)} players have final places - ending match")
         # All players have final places, just update match end time
         db_write_queue.put(('update_match_end', match_id, timestamp))
+        ended_match_ids.add(match_id)
         return True
     
     return False
@@ -536,6 +550,7 @@ def check_match_end(match_id: str, timestamp: datetime) -> bool:
 def abandon_match(match_id: str, timestamp: datetime, reason: str = "Manual"):
     """Mark a match as abandoned and reset game state."""
     print(f"[MATCH ABANDONED] Match {match_id} - Reason: {reason}")
+    ended_match_ids.add(match_id)
     
     # Queue database update: set match end time
     db_write_queue.put(('update_match_end', match_id, timestamp))
@@ -545,9 +560,9 @@ def abandon_match(match_id: str, timestamp: datetime, reason: str = "Manual"):
     # players in every single payload — some arrive every 2-3 payloads).
     pre_seed_buffer = []
     for account_id, state in match_state.latest_processed_public_player_states.items():
-        # Reconstruct a minimal GSI-like state for buffering
-        # We need: account_id, sequence_number, and enough fields for is_valid_new_player check
-        pre_seed_buffer.append((state, timestamp, account_id))
+        # Sequence -1 so any real state from the new game replaces these old-match placeholders
+        # (the new game's sequence numbers restart low and would otherwise lose to the old ones).
+        pre_seed_buffer.append(({**state, 'sequence_number': -1}, timestamp, account_id))
     
     pre_seed_count = len(pre_seed_buffer)
     
