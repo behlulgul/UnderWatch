@@ -5,9 +5,9 @@
  * effects are not in the game data and are not used.
  */
 import { UNDERLORDS } from '@/types';
-import { roleOf, type Placement } from './positioning';
+import { recommendFormation, roleOf, type Formation, type Placement } from './positioning';
 import type { HeroProfile } from './profiles';
-import { analyzeTeam, type TeamAnalysis } from './team';
+import { analyzeTeam, type TeamAnalysis, type TeamUnit } from './team';
 
 export type UnderlordName = (typeof UNDERLORDS)[number];
 
@@ -391,6 +391,26 @@ export const recommendUnderlordCell = (
   const ids = new Set(enemies.flatMap((e) => e.threats.map((t) => t.id)));
   const scenario = ids.has('backline') ? 'dive' : ids.has('aoe') || ids.has('spell') ? 'spread' : 'default';
   return positionFor(info, { team, placements, profiles, enemies }, scenario);
+};
+
+export const recommendBoardFormation = (
+  units: TeamUnit[],
+  contraptions: TeamUnit[],
+  profiles: Map<number, HeroProfile>,
+  enemies: TeamAnalysis[],
+  underlord: { info: UnderlordInfo; rank: number } | null,
+): Formation => {
+  const analysis = analyzeTeam(units, profiles);
+  const formation = recommendFormation(analysis.units, enemies, contraptions);
+  if (!underlord) return formation;
+  const cell = recommendUnderlordCell(underlord.info, formation.placements, profiles, analysis, enemies);
+  return {
+    placements: [
+      ...formation.placements,
+      { unitId: underlord.info.unitId, rank: underlord.rank, name: underlord.info.name, role: 'Underlord', x: cell.x, y: cell.y },
+    ],
+    notes: [`${underlord.info.name}: row ${cell.row}, col ${cell.col} (${cell.zone}) - ${cell.why}`, ...formation.notes],
+  };
 };
 
 export interface BuildUnderlordAdvice {

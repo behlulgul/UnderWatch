@@ -8,6 +8,8 @@ interface MatchState {
   privatePlayerAccountId: number | null;  // Resolved by backend (player_slot matching)
   currentRound: RoundInfo;
   lastUpdate: number | null;
+  snapshotRevision: number;
+  snapshotWarnings: string[];
   combatHistory: Record<number, CombatResult[]>;  // account_id -> CombatResult[]
   shopHistory: ShopHistoryEntry[];
   combatDisplayMode: 'revealing' | 'main';
@@ -36,6 +38,8 @@ const initialState: MatchState = {
     round_phase: 'prep',
   },
   lastUpdate: null,
+  snapshotRevision: 0,
+  snapshotWarnings: [],
   combatHistory: {},
   shopHistory: [],
   combatDisplayMode: getInitialMode(),
@@ -48,19 +52,40 @@ const matchSlice = createSlice({
     updateMatch: (state, action: PayloadAction<MatchData>) => {
       const payload = action.payload;
       const matchIdChanged = state.currentMatch?.match_id != null && payload.match.match_id !== state.currentMatch.match_id;
+      state.snapshotWarnings = [];
+      if (state.lastUpdate !== null && payload.timestamp < state.lastUpdate) {
+        state.snapshotWarnings = ['Ignored an older match update.'];
+        return;
+      }
 
       if (matchIdChanged) {
         state.shopHistory = [];
       }
+      const previousPlayers = matchIdChanged ? [] : state.players;
+      const previousPrivate = matchIdChanged ? null : state.privatePlayer;
+      const accept = <T extends { sequence_number: number }>(incoming: T, previous: T | undefined | null, label: string): T => {
+        if (previous && Number.isInteger(previous.sequence_number) && Number.isInteger(incoming.sequence_number) &&
+            incoming.sequence_number < previous.sequence_number) {
+          state.snapshotWarnings.push(`Ignored an older ${label} sequence.`);
+          return previous;
+        }
+        if (previous && Number.isInteger(previous.sequence_number) && incoming.sequence_number === previous.sequence_number) return previous;
+        return incoming;
+      };
       state.currentMatch = payload.match;
-      state.players = payload.public_player_states;  // Map from new backend field
-      state.privatePlayer = payload.private_player_state;  // Map from new backend field
+      state.players = payload.public_player_states.map((player) =>
+        accept(player, previousPlayers.find((p) => p.player_slot === player.player_slot), `player ${player.player_slot}`));
+      state.privatePlayer = payload.private_player_state
+        ? accept(payload.private_player_state,
+          previousPrivate?.player_slot === payload.private_player_state.player_slot ? previousPrivate : null, 'shop')
+        : null;
       state.privatePlayerAccountId = payload.private_player_account_id ?? null;
       state.currentRound = payload.current_round;
       state.lastUpdate = payload.timestamp;
+      state.snapshotRevision++;
 
       // Append current shop to history if this generation not already present
-      const pp = payload.private_player_state;
+      const pp = state.privatePlayer;
       if (pp?.shop_units != null && pp.shop_generation_id != null) {
         const alreadyHas = state.shopHistory.some((e) => e.generationId === pp.shop_generation_id);
         if (!alreadyHas) {
@@ -93,6 +118,8 @@ const matchSlice = createSlice({
         round_phase: 'prep',
       };
       state.lastUpdate = null;
+      state.snapshotRevision++;
+      state.snapshotWarnings = [];
       state.combatHistory = {};
       state.shopHistory = [];
     },
@@ -108,6 +135,8 @@ const matchSlice = createSlice({
         round_phase: 'prep',
       };
       state.lastUpdate = null;
+      state.snapshotRevision++;
+      state.snapshotWarnings = [];
       state.combatHistory = {};
       state.shopHistory = [];
     },

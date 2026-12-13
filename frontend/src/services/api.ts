@@ -9,7 +9,7 @@ import type {
   SetupStatus
 } from '@/types';
 
-const API_BASE_URL = import.meta.env.DEV ? 'http://localhost:3000' : '';
+const API_BASE_URL = '';
 
 class ApiService {
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {

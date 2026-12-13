@@ -9,6 +9,18 @@ import type { HeroProfile } from './profiles';
 import { phaseFit, tierOdds, weightedScore, type GameContext, type ScorePart } from './scoring';
 import { teamSynergy } from './synergy';
 import { analyzeTeam, counterScore } from './team';
+import { buildCompatibility } from './advisorContext';
+
+export interface BuildMetric {
+  value: number | null;
+  status: 'known' | 'partial' | 'unknown';
+  reason: string;
+}
+export type BuildMetricKey = 'quality' | 'currentFit' | 'accessibility' | 'matchup' | 'execution';
+export const BUILD_METRIC_LABELS: Record<BuildMetricKey, string> = {
+  quality: 'Build quality', currentFit: 'Current fit', accessibility: 'Accessibility',
+  matchup: 'Matchup', execution: 'Execution',
+};
 
 export interface BuildHeroStatus {
   profile: HeroProfile;
@@ -22,6 +34,7 @@ export interface BuildHeroStatus {
 export type BuildReach = 'Close to complete' | 'Reachable' | 'Long shot' | 'Not started';
 
 export interface BuildEvaluation {
+  metadata?: GameContext['analysis'];
   build: Build;
   /** Overall ranking score 0-100 (strategic quality, blended with fit when in a match). */
   score: number;
@@ -38,6 +51,8 @@ export interface BuildEvaluation {
   watchOut: string[];
   items: { name: string; owned: boolean; bestHolder?: string }[];
   steps: string[];
+  metrics: Record<BuildMetricKey, BuildMetric>;
+  compatibility: ReturnType<typeof buildCompatibility>;
 }
 
 const TIER_FACTOR: Record<string, number> = { S: 1, A: 0.85, B: 0.7 };
@@ -124,6 +139,34 @@ export const evaluateBuild = (build: Build, ctx: GameContext, owned: Map<number,
   const parts: Record<ScorePart, number> = { synergy, alliance, counter, item, survivability, phase };
   const strategic = weightedScore(parts, ctx.weights);
   const score = fit === null ? strategic : Math.round(0.55 * fit * 100 + 0.45 * strategic);
+  const complete = heroes.length === build.units.length;
+  const metric = (value: number | null, reason: string, partial = false): BuildMetric => ({
+    value, reason, status: value === null ? 'unknown' : partial ? 'partial' : 'known',
+  });
+  const totalWeight = heroes.reduce((s, h) => s + (h.core ? 2 : 1), 0);
+  const ownership = totalWeight ? heroes.reduce((s, h) => s + (h.core ? 2 : 1) *
+    (h.ownedRank ? Math.min(1, h.ownedRank / Math.max(1, h.targetRank)) : 0), 0) / totalWeight : 0;
+  const missingHeroes = heroes.filter((h) => h.ownedRank < h.targetRank);
+  const knownPool = missingHeroes.filter((h) => h.availability !== null);
+  const availability = !missingHeroes.length ? 1 : knownPool.length
+    ? knownPool.reduce((s, h) => s + (h.inShop ? 1 : h.availability!), 0) / knownPool.length : null;
+  const liveCopies = new Map<number, number>();
+  for (const unit of ctx.player?.units ?? []) liveCopies.set(unit.unit_id, (liveCopies.get(unit.unit_id) ?? 0) + 3 ** (unit.rank - 1));
+  const purchaseGold = heroes.reduce((s, h) => s + Math.max(0, 3 ** (h.targetRank - 1) - (liveCopies.get(h.profile.id) ?? 0)) * h.profile.cost, 0);
+  const quality = weightedScore(parts, {
+    ...ctx.weights, counter: 0, item: 0, phase: 0,
+  });
+  const metrics: BuildEvaluation['metrics'] = {
+    quality: metric(quality, 'Composition synergy, alliances and survivability; excludes live ownership, enemies and economy.', !complete),
+    currentFit: metric(inMatch ? Math.round(ownership * 100) : null, 'Core-weighted owned star progress only; no pool contribution.', !complete),
+    accessibility: metric(inMatch && availability !== null ? Math.round(availability * 100) : null,
+      'Visible remaining pool share for unfinished heroes; present shop offers count as accessible. Not a completion probability.',
+      knownPool.length < missingHeroes.length || !complete || !!ctx.analysis?.warnings.length),
+    matchup: metric(ctx.enemies.length ? Math.round(counter * 100) : null, 'Heuristic answers to visible enemy threats; not combat simulation.', true),
+    execution: metric(ctx.player && Number.isFinite(ctx.player.gold)
+      ? Math.round(100 * Math.min(1, ctx.player.gold / Math.max(1, purchaseGold))) : null,
+      `Minimum remaining purchases: ${purchaseGold}g; excludes rerolls, XP and future income.`, true),
+  };
   const reach: BuildReach =
     fit === null ? 'Not started' : fit >= 0.7 ? 'Close to complete' : fit >= 0.35 ? 'Reachable' : 'Long shot';
 
@@ -145,6 +188,9 @@ export const evaluateBuild = (build: Build, ctx: GameContext, owned: Map<number,
   });
 
   return {
+    metadata: ctx.analysis,
+    metrics,
+    compatibility: buildCompatibility(build),
     build,
     score,
     strategic,
@@ -158,7 +204,7 @@ export const evaluateBuild = (build: Build, ctx: GameContext, owned: Map<number,
     weaknesses: team.weaknesses,
     watchOut,
     items,
-    steps: inMatch ? transitionSteps(heroes, flexible, ctx, owned, boardIds, items) : [],
+    steps: inMatch && !ctx.analysis?.blockingWarnings.length ? transitionSteps(heroes, flexible, ctx, owned, boardIds, items) : [],
   };
 };
 

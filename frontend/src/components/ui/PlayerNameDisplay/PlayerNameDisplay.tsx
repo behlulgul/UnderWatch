@@ -1,4 +1,4 @@
-import { Text } from '@/components/ui';
+import { Text } from '../Text/Text';
 import { useBotNames } from '@/hooks/useBotNames';
 import { MatchCountChip } from '../MatchCountChip/MatchCountChip';
 import './PlayerNameDisplay.css';

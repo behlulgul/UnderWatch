@@ -35,6 +35,11 @@ export const buildCoachPrompt = (input: {
   const name = (id: number) => ctx.profiles.get(id)?.name ?? `#${id}`;
   const lines: string[] = [COACH_RULES, '', '## Game state (from the Strategy Engine)'];
 
+  if (ctx.analysis) {
+    lines.push(`Snapshot: ${ctx.analysis.snapshotId}; selected build: ${ctx.analysis.selectedBuildId ?? 'none'}; data: ${ctx.analysis.gameDataVersion}; config: ${ctx.analysis.configVersion}.`);
+    lines.push(...ctx.analysis.warnings.map((warning) => `Data warning: ${warning}`));
+    if (ctx.analysis.blockingWarnings.length) lines.push('Live data is unreliable. Do not recommend spending gold until a fresh valid update arrives.');
+  }
   lines.push(`Level: ${ctx.level || 'unknown'}`);
   if (input.underlords) {
     lines.push(`My underlord: ${input.underlords.mine ?? 'unknown'}`);

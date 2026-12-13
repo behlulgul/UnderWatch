@@ -10,6 +10,7 @@ import type { Build } from '@/types';
 import { allianceName, allianceThresholds } from './alliances';
 import type { GameItem } from './items';
 import type { HeroProfile } from './profiles';
+import { optimalAssignment } from './assignment';
 import type { EnemyInfo } from './scoring';
 
 // ---------------------------------------------------------------------------
@@ -724,27 +725,11 @@ export interface Assignment {
   value: number;
 }
 
-/** Greedy best-pair assignment of items to heroes (one item per hero). */
+/** Globally optimal additive fit, one item per listed holder. Does not simulate item interactions. */
 export const assignItems = (items: GameItem[], heroes: HeroProfile[], ctx: ItemAdvisorContext): Assignment => {
-  const all: { idx: number; s: ItemHeroScore }[] = [];
-  items.forEach((item, idx) => {
-    if (item.kind === 'placeable') return;
-    for (const h of heroes) {
-      const s = scoreItemOnHero(item, h, ctx);
-      if (s.legal) all.push({ idx, s });
-    }
-  });
-  all.sort((a, b) => b.s.total - a.s.total);
-  const usedItems = new Set<number>();
-  const usedHeroes = new Set<number>();
-  const chosen = new Map<number, ItemHeroScore>();
-  for (const { idx, s } of all) {
-    if (usedItems.has(idx) || usedHeroes.has(s.hero.id)) continue;
-    usedItems.add(idx);
-    usedHeroes.add(s.hero.id);
-    chosen.set(idx, s);
-  }
-  const pairs = items.map((item, idx) => ({ item, score: chosen.get(idx) ?? null }));
+  const scores = items.map((item) => heroes.map((hero) => item.kind === 'placeable' ? null : scoreItemOnHero(item, hero, ctx)));
+  const assigned = optimalAssignment(scores.map((row) => row.map((score) => score?.legal ? score.total : null)));
+  const pairs = items.map((item, idx) => ({ item, score: assigned[idx] === null ? null : scores[idx]![assigned[idx]!] ?? null }));
   return { pairs, value: pairs.reduce((s, p) => s + (p.score?.total ?? 0), 0) };
 };
 

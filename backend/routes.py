@@ -302,7 +302,7 @@ def get_match_changes(match_id):
 # Build endpoints
 # Optional build-guide fields stored alongside the board (see Build in frontend/src/types).
 BUILD_META_FIELDS = ('tier', 'difficulty', 'playstyle', 'underlord', 'underlordPosition', 'underlordStyle',
-                     'underlordReason', 'underlordAlternatives', 'items', 'flexibleHeroes', 'featured')
+                     'underlordReason', 'underlordAlternatives', 'items', 'flexibleHeroes', 'featured', 'levelingStrategy', 'metadata')
 
 
 def _build_meta_json(data):

@@ -11,6 +11,8 @@ import type { HeroProfile, Trait } from './profiles';
 import { TRAIT_LABELS } from './profiles';
 import { teamSynergy } from './synergy';
 import { analyzeTeam, counterScore, type TeamAnalysis, type TeamUnit } from './team';
+import type { AnalysisMetadata } from './advisorContext';
+import type { PlayerState, PrivatePlayerState } from '@/types';
 
 export interface ScoringWeights {
   synergy: number;
@@ -83,11 +85,18 @@ export const phaseFit = (tier: number, level: number): number => {
 
 export interface EnemyInfo {
   name: string;
+  playerSlot?: number;
+  timestamp?: string;
+  heldItems?: GameItem[];
   health: number;
   analysis: TeamAnalysis;
 }
 
 export interface GameContext {
+  analysis?: AnalysisMetadata;
+  player?: PlayerState;
+  privatePlayer?: PrivatePlayerState | null;
+  players?: PlayerState[];
   profiles: Map<number, HeroProfile>;
   allProfiles: HeroProfile[];
   items: GameItem[];

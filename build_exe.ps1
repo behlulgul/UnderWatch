@@ -2,7 +2,7 @@
 # Builds UnderWatch.exe - a single file that runs the whole app.
 # Usage: double-click build_exe.bat, or
 #        powershell -ExecutionPolicy Bypass -File build_exe.ps1
-# Requires: Python 3.10+ and Node.js 18+ on PATH (only for building, not for running the exe).
+# Requires: Python 3.10+ and Node.js 20.19+ or 22.12+ on PATH (only for building).
 # ============================================================
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -13,6 +13,12 @@ function Run($exe, [string[]]$arguments) {
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { Fail "'$exe $($arguments -join ' ')' failed (exit code $LASTEXITCODE)" }
 }
+
+if (-not (Get-Command node -ErrorAction SilentlyContinue) -or -not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    Fail 'Node.js was not found. Install a supported LTS version from https://nodejs.org/'
+}
+& node -e "const [major, minor] = process.versions.node.split('.').map(Number); process.exit((major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major >= 23 ? 0 : 1)"
+if ($LASTEXITCODE -ne 0) { Fail 'Node.js 20.19+ or 22.12+ is required. Install a supported LTS version from https://nodejs.org/' }
 
 $uv = Get-Command uv -ErrorAction SilentlyContinue
 $venvPython = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
@@ -34,7 +40,6 @@ if ($uv) {
 }
 
 Step 'Building the web interface'
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Fail 'Node.js was not found. Install it from https://nodejs.org/' }
 Push-Location frontend
 try {
     if (-not (Test-Path node_modules)) { Run 'npm' @('ci') }

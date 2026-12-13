@@ -14,6 +14,22 @@
   gap: var(--space-md, 1rem);
 }
 
+.ai-advisor-page__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ai-advisor-page__header-actions .adv-weights-btn {
+  margin-left: 0;
+}
+
+.ai-advisor-page__header-actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .ai-advisor-page__title {
   display: flex;
   align-items: center;
@@ -61,6 +77,69 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin: 0;
+}
+
+.ai-advisor-page__economy-action {
+  font-size: 0.9rem;
+  color: #e8b44e;
+}
+
+.ai-advisor-page__economy-action--roll,
+.ai-advisor-page__economy-action--buy { color: #6fcf6f; }
+.ai-advisor-page__economy-action--level { color: #6ea8e8; }
+.ai-advisor-page__economy-action--wait { color: var(--text-muted); }
+
+.ai-advisor-page__economy-reasons {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text-secondary, #aaa);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.ai-advisor-page__advice-details > summary {
+  cursor: pointer;
+  color: var(--text-secondary, #aaa);
+  font-size: 0.75rem;
+}
+
+.ai-advisor-page__advice-details[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
+.ai-advisor-page__three-star summary {
+  cursor: pointer;
+}
+
+.ai-advisor-page__three-star[open] > summary {
+  margin-bottom: 0.4rem;
+}
+
+.ai-advisor-page__three-star-hero {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.ai-advisor-page__three-star-heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ai-advisor-page__three-star-hero > summary > .adv-muted {
+  display: block;
+}
+
+.ai-advisor-page__three-star-priority {
+  font-size: 0.75rem;
+  color: var(--text-color);
+}
+
+.ai-advisor-page__level-plan-step {
+  padding: 5px 0;
+  font-size: 0.75rem;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
 }
 
 /* ========== Stat Priorities ========== */

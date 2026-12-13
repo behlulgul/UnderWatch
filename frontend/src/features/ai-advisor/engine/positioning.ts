@@ -1,7 +1,15 @@
 import type { HeroProfile } from './profiles';
 import type { TeamAnalysis, ThreatUnit } from './team';
 
-export type FormationRole = 'Tank' | 'Melee damage' | 'Support' | 'Ranged damage' | 'Underlord';
+export type FormationRole = 'Tank' | 'Melee damage' | 'Support' | 'Ranged damage' | 'Underlord' | 'Barricade' | 'Target Dummy';
+
+export const POSITIONING_CONTRAPTIONS: Record<number, { name: string; role: 'Barricade' | 'Target Dummy' }> = {
+  117: { name: 'Target Dummy', role: 'Target Dummy' },
+  143: { name: 'Barricade', role: 'Barricade' },
+};
+
+export const isPositioningContraption = (unitId: number): boolean =>
+  Object.hasOwn(POSITIONING_CONTRAPTIONS, unitId);
 
 export interface Placement {
   unitId: number;
@@ -31,7 +39,11 @@ export const roleOf = (p: HeroProfile): FormationRole => {
  * Recommend a formation for a team. Base layout: tanks front and centre, melee damage behind or
  * beside them, supports in the middle, ranged damage at the back. Adjusted for enemy threats.
  */
-export const recommendFormation = (team: ThreatUnit[], enemies: TeamAnalysis[] = []): Formation => {
+export const recommendFormation = (
+  team: ThreatUnit[],
+  enemies: TeamAnalysis[] = [],
+  contraptions: { unitId: number; rank: number }[] = [],
+): Formation => {
   const threatIds = new Set(enemies.flatMap((e) => e.threats.map((t) => t.id)));
   const spread = threatIds.has('aoe') || threatIds.has('spell');
   const diveThreat = threatIds.has('backline');
@@ -45,17 +57,6 @@ export const recommendFormation = (team: ThreatUnit[], enemies: TeamAnalysis[] =
   const melee = byRole('Melee damage');
   const support = byRole('Support');
   const ranged = byRole('Ranged damage');
-
-  rows.push({ y: 3, units: [...tanks, ...melee].slice(0, 8) });
-  const frontOverflow = [...tanks, ...melee].slice(8);
-  rows.push({ y: 2, units: [...frontOverflow, ...(diveThreat ? [] : support)] });
-  if (diveThreat) {
-    // Keep valuable ranged units out of the last row and corners, with supports around them.
-    rows.push({ y: 1, units: [...ranged, ...support] });
-    notes.push('Enemy can reach your back line: carries are moved forward to row 3 and kept in the centre.');
-  } else {
-    rows.push({ y: 0, units: ranged });
-  }
 
   const placements: Placement[] = [];
   const taken = new Set<string>();
@@ -73,6 +74,39 @@ export const recommendFormation = (team: ThreatUnit[], enemies: TeamAnalysis[] =
       }
     }
   };
+  const placeContraption = (unit: { unitId: number; rank: number }) => {
+    const details = POSITIONING_CONTRAPTIONS[unit.unitId];
+    if (!details) return;
+    for (const y of [3, 2, 1, 0]) {
+      const x = CENTER_OUT.find((col) => !taken.has(`${col},${y}`));
+      if (x === undefined) continue;
+      taken.add(`${x},${y}`);
+      placements.push({ unitId: unit.unitId, rank: unit.rank, name: details.name, role: details.role, x, y });
+      return;
+    }
+  };
+  [...contraptions]
+    .filter((u) => isPositioningContraption(u.unitId))
+    .sort((a, b) => Number(a.unitId !== 143) - Number(b.unitId !== 143))
+    .forEach(placeContraption);
+  if (contraptions.some((u) => u.unitId === 143)) {
+    notes.push('Barricades are placed on the front line to protect the heroes behind them.');
+  }
+  if (contraptions.some((u) => u.unitId === 117)) {
+    notes.push('Target Dummy is placed on the front line to draw enemy attacks away from your heroes.');
+  }
+
+  rows.push({ y: 3, units: [...tanks, ...melee].slice(0, 8) });
+  const frontOverflow = [...tanks, ...melee].slice(8);
+  rows.push({ y: 2, units: [...frontOverflow, ...(diveThreat ? [] : support)] });
+  if (diveThreat) {
+    // Keep valuable ranged units out of the last row and corners, with supports around them.
+    rows.push({ y: 1, units: [...ranged, ...support] });
+    notes.push('Enemy can reach your back line: carries are moved forward to row 3 and kept in the centre.');
+  } else {
+    rows.push({ y: 0, units: ranged });
+  }
+
   rows.forEach((row, i) => row.units.forEach((u) => place(u, row.y, i)));
 
   if (spread && !enemies.some((e) => e.threats.some((t) => t.positioning))) {

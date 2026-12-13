@@ -109,10 +109,12 @@ export const MiniBoard = ({
   placements,
   heroesData,
   marks,
+  statuses,
 }: {
   placements: Placement[];
   heroesData: HeroesData | null;
   marks?: Map<string, 'move' | 'ok' | 'target'>;
+  statuses?: Map<string, { kind: 'board' | 'bench' | 'missing' | 'unknown'; title: string }>;
 }) => (
   <div className="adv-board">
     {[3, 2, 1, 0].map((y) => (
@@ -121,12 +123,17 @@ export const MiniBoard = ({
         {Array.from({ length: 8 }, (_, x) => {
           const p = placements.find((pl) => pl.x === x && pl.y === y);
           const mark = marks?.get(`${x},${y}`);
+          const status = statuses?.get(`${x},${y}`);
           return (
             <div
               key={x}
-              className={`adv-board__cell ${p ? `adv-board__cell--${p.role.split(' ')[0]!.toLowerCase()}` : ''} ${mark ? `adv-board__cell--mark-${mark}` : ''}`}
+              className={`adv-board__cell ${p ? `adv-board__cell--${p.role === 'Target Dummy' ? 'target-dummy' : p.role.split(' ')[0]!.toLowerCase()}` : ''} ${mark ? `adv-board__cell--mark-${mark}` : ''}`}
+              title={status?.title}
             >
-              {p && <HeroIcon unitId={p.unitId} heroesData={heroesData} rank={p.rank} label={false} />}
+              {p && <HeroIcon unitId={p.unitId} heroesData={heroesData} rank={p.rank} label={false} dim={status?.kind === 'missing'} />}
+              {status && <span className={`adv-board__status adv-board__status--${status.kind}`} aria-label={status.title}>
+                {status.kind === 'board' ? 'BOARD' : status.kind === 'bench' ? 'BENCH' : status.kind === 'missing' ? 'NEED' : '?'}
+              </span>}
             </div>
           );
         })}

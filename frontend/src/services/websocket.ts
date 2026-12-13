@@ -19,12 +19,7 @@ class WebSocketService {
 
     this.store = store;
     
-    // Determine the socket URL
-    const socketURL = import.meta.env.DEV 
-      ? 'http://localhost:3000' 
-      : window.location.origin;
-
-    this.socket = io(socketURL, {
+    this.socket = io(window.location.origin, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,

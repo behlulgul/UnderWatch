@@ -30,7 +30,7 @@ const fromBuild = (ev: BuildEvaluation): StrategyOption => {
   const tier = buildTier(ev.build);
   const missingCore = ev.heroes.filter((h) => h.core && !h.ownedRank);
   const pros: string[] = [];
-  if (ev.fit !== null && ev.fit >= 0.3) pros.push(`${Math.round(ev.fit * 100)}% of the build already on your side`);
+  if (ev.metrics.currentFit.value !== null) pros.push(`Current star progress: ${ev.metrics.currentFit.value}/100`);
   if (ev.allianceTargets.length) pros.push(`Targets ${ev.allianceTargets.slice(0, 3).map((a) => `${a.name} ${a.level}`).join(', ')}`);
   pros.push(...ev.strengths.slice(0, 2));
   if (ev.parts.counter >= 0.6) pros.push('Answers several of your opponents\' threats');
@@ -43,7 +43,7 @@ const fromBuild = (ev: BuildEvaluation): StrategyOption => {
     title: `${tier ? `${tier} tier · ` : ''}${ev.build.name}`,
     kind: 'build',
     score: ev.score,
-    why: [`${ev.reach}${ev.fit !== null ? ` (${Math.round(ev.fit * 100)}% owned)` : ''}`, `Strategic score ${ev.strategic}`],
+    why: [`${ev.reach} (legacy blended fit)`, `Composition quality ${ev.metrics.quality.value ?? 'unknown'}`],
     pros,
     cons,
     shortTerm: ev.steps.slice(0, 2),
@@ -96,7 +96,7 @@ export const rankStrategies = (
   owned: Map<number, number>,
   boardIds: number[]
 ): StrategyRanking => {
-  const options = rankBuilds(builds, ctx, owned, boardIds).slice(0, 3).map(fromBuild);
+  const options = rankBuilds(builds, ctx, owned, boardIds).filter((b) => b.compatibility !== 'incompatible').slice(0, 3).map(fromBuild);
   if (options.length < 3) options.push(...allianceOptions(units, ctx).slice(0, 3 - options.length));
   options.sort((a, b) => b.score - a.score);
   const top = options.slice(0, 3);

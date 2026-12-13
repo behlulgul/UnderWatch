@@ -7,10 +7,13 @@
 import type { HeroesData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import { createTeamScorer, type StatPriorities } from './advisorCalculator';
+import { buildFocusBonus } from './buildDecisions';
+import type { AnalysisIdentity } from '../engine/advisorContext';
 
 export interface ExplorerStartMessage {
   type: 'start';
   jobId: number;
+  analysis: AnalysisIdentity | null;
   team: number[];
   temperature: number;
   locked: number[];
@@ -22,6 +25,9 @@ export interface ExplorerStartMessage {
   minLevel: number;
   rollBudget: number;
   isNowMode: boolean;
+  targetIds: number[];
+  flexibleIds: number[];
+  focusScale: number;
 }
 
 export type ExplorerInMessage = { type: 'data'; heroesData: HeroesData } | ExplorerStartMessage | { type: 'stop' };
@@ -29,6 +35,7 @@ export type ExplorerInMessage = { type: 'data'; heroesData: HeroesData } | Explo
 export interface ExplorerProgressMessage {
   type: 'progress';
   jobId: number;
+  analysis: AnalysisIdentity | null;
   bestTeam: number[];
   bestScore: number;
   iterations: number;
@@ -50,6 +57,7 @@ let heroesData: HeroesData | null = null;
 
 interface Job {
   id: number;
+  analysis: AnalysisIdentity | null;
   score: (team: number[]) => number;
   locked: Set<number>;
   candidates: number[];
@@ -62,6 +70,7 @@ interface Job {
   lastImprovement: number;
   lastPublish: number;
   publishedScore: number;
+  maxIterations: number;
 }
 
 let job: Job | null = null;
@@ -86,7 +95,7 @@ const mutate = (team: number[], locked: Set<number>, candidates: number[]): numb
 };
 
 const publish = (j: Job, done: boolean) => {
-  const msg: ExplorerProgressMessage = { type: 'progress', jobId: j.id, bestTeam: j.bestTeam, bestScore: j.bestScore, iterations: j.iterations, done };
+  const msg: ExplorerProgressMessage = { type: 'progress', jobId: j.id, analysis: j.analysis, bestTeam: j.bestTeam, bestScore: j.bestScore, iterations: j.iterations, done };
   j.lastPublish = performance.now();
   j.publishedScore = j.bestScore;
   postMessage(msg);
@@ -116,7 +125,7 @@ const run = () => {
       j.iterations++;
     }
     converged =
-      (j.temperature <= MIN_TEMPERATURE && j.iterations - j.lastImprovement > CONVERGED_AFTER) || j.iterations >= MAX_ITERATIONS;
+      (j.temperature <= MIN_TEMPERATURE && j.iterations - j.lastImprovement > CONVERGED_AFTER) || j.iterations >= j.maxIterations;
     if (converged) break;
   }
   if (converged) {
@@ -139,7 +148,7 @@ self.onmessage = (e: MessageEvent<ExplorerInMessage>) => {
   job = null;
   if (msg.type === 'stop' || !heroesData) return;
 
-  const score = createTeamScorer(
+  const baseScore = createTeamScorer(
     heroesData,
     new Map(msg.poolCounts),
     msg.priorities,
@@ -149,9 +158,13 @@ self.onmessage = (e: MessageEvent<ExplorerInMessage>) => {
     msg.isNowMode,
     new Map(msg.ownedRanks)
   );
+  const targetIds = new Set(msg.targetIds);
+  const flexibleIds = new Set(msg.flexibleIds);
+  const score = (team: number[]) => baseScore(team) + buildFocusBonus(team, targetIds, flexibleIds, msg.focusScale);
   const start = score(msg.team);
   job = {
     id: msg.jobId,
+    analysis: msg.analysis,
     score,
     locked: new Set(msg.locked),
     candidates: msg.candidates,
@@ -164,6 +177,12 @@ self.onmessage = (e: MessageEvent<ExplorerInMessage>) => {
     lastImprovement: 0,
     lastPublish: performance.now(),
     publishedScore: start,
+    maxIterations: msg.targetIds.length ? 4000 : MAX_ITERATIONS,
   };
+  if (job.locked.size >= job.currentTeam.length || job.candidates.every(id => job!.currentTeam.includes(id))) {
+    publish(job, true);
+    job = null;
+    return;
+  }
   run();
 };

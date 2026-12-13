@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSelector } from '@/hooks/redux';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { useItemsData } from '@/hooks/useItemsData';
@@ -6,23 +6,31 @@ import { useBotNames } from '@/hooks/useBotNames';
 import { useAbilitiesData } from '@/features/heroes/hooks/useAbilitiesData';
 import { formatAbilityDescription, getAbilityDescription } from '@/components/ui/AbilityDisplay/utils';
 import { loadBuilds } from '@/services/buildStorage';
+import { apiService } from '@/services/api';
 import { calculatePoolCounts } from '@/utils/poolCalculator';
 import type { Build, PlayerState } from '@/types';
 import { buildHeroProfiles } from './profiles';
 import { getLegalItems } from './items';
 import { buildAbilityFacts, loadItemWeights, saveItemWeights, type AbilitySet, type ItemWeights, type OwnedItem } from './itemAdvisor';
 import { analyzeTeam, type TeamUnit } from './team';
-import type { BoardUnit } from './positioning';
+import { isPositioningContraption, type BoardUnit } from './positioning';
 import { loadWeights, saveWeights, type EnemyInfo, type GameContext, type ScoringWeights } from './scoring';
 import { getUnderlords, underlordNameByUnitId, underlordUnitId, type UnderlordName } from './underlords';
+import { createAdvisorContext, dataVersion } from './advisorContext';
 
 /** "live" = the current match, otherwise the id of a saved build to analyse. */
 export type TeamSource = 'live' | string;
 
 
-export const useAdvisorEngine = () => {
-  const { players, privatePlayer, currentMatch, currentRound } = useAppSelector((state) => state.match);
-  const { heroesData } = useHeroesDataContext();
+export const useAdvisorEngine = (selectedBuildId = '', optimizerConfigVersion = 'default') => {
+  const { players, privatePlayer, currentMatch, currentRound, snapshotRevision, snapshotWarnings } = useAppSelector((state) => state.match);
+  const connected = useAppSelector((state) => state.connection.status === 'connected');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { heroesData, loading: heroesDataLoading, error: heroesDataError, retry: retryHeroesData } = useHeroesDataContext();
   const { itemsData } = useItemsData();
   const { getBotName, loaded: botNamesLoaded } = useBotNames();
   const { abilitiesData, abilityDescriptions } = useAbilitiesData();
@@ -36,10 +44,17 @@ export const useAdvisorEngine = () => {
   }, []);
 
   const [savedBuilds, setSavedBuilds] = useState<Build[]>([]);
-  const refreshBuilds = useCallback(() => {
-    loadBuilds().then(setSavedBuilds).catch(() => setSavedBuilds([]));
+  const buildRequestId = useRef(0);
+  const refreshBuilds = useCallback(async (requireServer = false) => {
+    const requestId = ++buildRequestId.current;
+    const builds = requireServer ? await apiService.getBuilds() : await loadBuilds();
+    if (!Array.isArray(builds)) throw new Error('Invalid build data received from the server.');
+    if (requestId === buildRequestId.current) setSavedBuilds(builds);
+    return builds;
   }, []);
-  useEffect(refreshBuilds, [refreshBuilds]);
+  useEffect(() => {
+    void refreshBuilds().catch((error: unknown) => console.error('Failed to load advisor builds:', error));
+  }, [refreshBuilds]);
 
   const profiles = useMemo(() => buildHeroProfiles(heroesData), [heroesData]);
   const allProfiles = useMemo(() => [...profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [profiles]);
@@ -67,9 +82,11 @@ export const useAdvisorEngine = () => {
 
   const team = useMemo(() => {
     if (sourceBuild) {
-      const units: TeamUnit[] = sourceBuild.units.map((u) => ({ unitId: u.unit_id, rank: u.rank }));
+      const units: TeamUnit[] = sourceBuild.units
+        .filter((u) => profiles.has(u.unit_id))
+        .map((u) => ({ unitId: u.unit_id, rank: u.rank }));
       const boardUnits: BoardUnit[] = sourceBuild.units
-        .filter((u) => u.position.y >= 0)
+        .filter((u) => u.position.y >= 0 && (profiles.has(u.unit_id) || isPositioningContraption(u.unit_id)))
         .map((u, i) => ({ key: `b${i}`, unitId: u.unit_id, rank: u.rank, x: u.position.x, y: u.position.y }));
       const ul = sourceBuild.underlord as UnderlordName | undefined;
       const up = sourceBuild.underlordPosition;
@@ -77,11 +94,15 @@ export const useAdvisorEngine = () => {
         ul && up ? { key: 'bu', unitId: underlordUnitId(ul), rank: 1, x: up.col - 1, y: 4 - up.row } : null;
       return { units, boardIds: units.map((u) => u.unitId), owned: new Map(units.map((u) => [u.unitId, u.rank])), boardUnits, underlordUnit, underlordName: ul ?? null };
     }
-    const myUnits = (me?.units ?? []).filter((u) => profiles.has(u.unit_id));
+    const playerUnits = me?.units ?? [];
+    const myUnits = playerUnits.filter((u) => profiles.has(u.unit_id));
     const owned = new Map<number, number>();
     for (const u of myUnits) owned.set(u.unit_id, Math.max(owned.get(u.unit_id) ?? 0, u.rank));
-    const board = myUnits.filter((u) => u.position.y >= 0);
-    const units = (board.length ? board : myUnits).map((u) => ({ unitId: u.unit_id, rank: u.rank }));
+    const board = playerUnits.filter((u) =>
+      u.position.y >= 0 && (profiles.has(u.unit_id) || isPositioningContraption(u.unit_id))
+    );
+    const boardHeroes = board.filter((u) => profiles.has(u.unit_id));
+    const units = (boardHeroes.length ? boardHeroes : myUnits).map((u) => ({ unitId: u.unit_id, rank: u.rank }));
     const boardUnits: BoardUnit[] = board.map((u) => ({ key: `e${u.entindex}`, unitId: u.unit_id, rank: u.rank, x: u.position.x, y: u.position.y }));
     const ulUnit = (me?.units ?? []).find((u) => underlordNameByUnitId(u.unit_id) && u.position.y >= 0);
     const underlordUnit: BoardUnit | null = ulUnit
@@ -89,7 +110,7 @@ export const useAdvisorEngine = () => {
       : null;
     const fromState = me?.underlord ? (underlordNameByUnitId(me.underlord) ?? underlordNameByUnitId(1000 + me.underlord)) : null;
     const underlordName = ulUnit ? underlordNameByUnitId(ulUnit.unit_id) : fromState;
-    return { units, boardIds: board.map((u) => u.unit_id), owned, boardUnits, underlordUnit, underlordName };
+    return { units, boardIds: boardHeroes.map((u) => u.unit_id), owned, boardUnits, underlordUnit, underlordName };
   }, [sourceBuild, me, profiles]);
 
   const enemies = useMemo<EnemyInfo[]>(() => {
@@ -98,6 +119,12 @@ export const useAdvisorEngine = () => {
       .filter((p) => p.player_slot !== me?.player_slot && p.health > 0)
       .map((p) => ({
         name: playerName(p),
+        playerSlot: p.player_slot,
+        timestamp: p.timestamp,
+        heldItems: (p.item_slots ?? []).flatMap((slot) => {
+          const item = allItems.find((candidate) => candidate.id === slot.item_id);
+          return item ? [item] : [];
+        }),
         health: p.health,
         analysis: analyzeTeam(
           (p.units ?? []).filter((u) => u.position.y >= 0).map((u) => ({ unitId: u.unit_id, rank: u.rank })),
@@ -107,7 +134,7 @@ export const useAdvisorEngine = () => {
       .filter((e) => e.analysis.units.length > 0)
       .sort((a, b) => b.health - a.health);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentMatch, players, me, profiles, botNamesLoaded]);
+  }, [currentMatch, players, me, profiles, botNamesLoaded, allItems]);
 
   const ownedItems = useMemo(() => {
     if (sourceBuild || !me) return [];
@@ -173,8 +200,30 @@ export const useAdvisorEngine = () => {
     [players, heroesData, currentMatch]
   );
 
+  const selectedBuild = savedBuilds.find((build) => build.id === selectedBuildId) ?? null;
+  const gameDataVersion = useMemo(() => dataVersion([heroesData, itemsData, abilitiesData]), [heroesData, itemsData, abilitiesData]);
+  const configVersion = useMemo(
+    () => dataVersion([weights, itemWeights, selectedBuild, effectiveSource, sourceBuild, optimizerConfigVersion]),
+    [weights, itemWeights, selectedBuild, effectiveSource, sourceBuild, optimizerConfigVersion]
+  );
+  const analysisWarnings = useMemo(() => [
+    ...snapshotWarnings,
+    ...(!itemsData ? ['Item data is unavailable; item estimates are incomplete.'] : []),
+    ...(!abilitiesData ? ['Ability data is unavailable; ability estimates are incomplete.'] : []),
+  ], [snapshotWarnings, itemsData, abilitiesData]);
+  const live = useMemo(() => createAdvisorContext({
+    match: currentMatch, players, privatePlayer, round: currentRound, revision: snapshotRevision,
+    selectedBuild, selectedBuildId, gameDataVersion, configVersion, heroesReady: profiles.size > 0,
+    connected, snapshotWarnings: analysisWarnings, now,
+  }), [currentMatch, players, privatePlayer, currentRound, snapshotRevision, selectedBuild, selectedBuildId,
+    gameDataVersion, configVersion, profiles, connected, analysisWarnings, now]);
+
   const ctx = useMemo<GameContext>(
     () => ({
+      analysis: live.metadata,
+      player: sourceBuild ? undefined : me,
+      privatePlayer: sourceBuild ? null : privatePlayer,
+      players,
       profiles,
       allProfiles,
       items,
@@ -185,12 +234,28 @@ export const useAdvisorEngine = () => {
       enemies,
       weights,
     }),
-    [profiles, allProfiles, items, ownedItems, sourceBuild, me, poolCounts, privatePlayer, enemies, weights]
+    [profiles, allProfiles, items, ownedItems, sourceBuild, me, players, poolCounts, privatePlayer, enemies, weights,
+      live.metadata.snapshotId, live.metadata.configVersion, live.metadata.gameDataVersion, live.metadata.selectedBuildId,
+      live.metadata.blockingWarnings.join('|'), live.metadata.warnings.join('|')]
   );
+  const liveCtx = useMemo<GameContext>(() => ({
+    ...ctx, player: me, privatePlayer, level: me?.level ?? 0,
+    ownedItems: (me?.item_slots ?? []).flatMap((slot) => {
+      const item = allItems.find((candidate) => candidate.id === slot.item_id);
+      return item ? [item] : [];
+    }),
+    shopUnitIds: new Set((privatePlayer?.shop_units ?? []).map((unit) => unit.unit_id)),
+  }), [ctx, me, privatePlayer, allItems]);
 
   return {
     ctx,
+    liveCtx,
+    live,
+    poolCounts,
     heroesData,
+    heroesDataLoading,
+    heroesDataError,
+    retryHeroesData,
     itemsData,
     team,
     me,

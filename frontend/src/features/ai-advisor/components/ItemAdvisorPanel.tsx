@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ItemDisplay } from '@/components/ui/ItemDisplay';
 import { useItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
 import type { GameItem } from '../engine/items';
+import type { Build } from '@/types';
 import {
   DEFAULT_ITEM_WEIGHTS,
   ITEM_WEIGHT_LABELS,
@@ -102,7 +103,7 @@ const ItemWeightsEditor = ({ engine }: { engine: AdvisorEngine }) => {
   );
 };
 
-export const ItemAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
+export const ItemAdvisorPanel = ({ engine, targetBuild }: { engine: AdvisorEngine; targetBuild: Build | null }) => {
   const { ctx, team, heroesData, allItems, liveItemChoices, ownedWithHolders, itemWeights, matchedBuild, savedBuilds, abilityFacts } = engine;
   const { itemsLocalization: loc } = useItemsLocalization();
 
@@ -111,8 +112,8 @@ export const ItemAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
     [team, ctx.profiles]
   );
   const actx = useMemo<ItemAdvisorContext>(
-    () => ({ facts: abilityFacts, allProfiles: ctx.allProfiles, team: teamHeroes, build: matchedBuild, enemies: ctx.enemies, level: ctx.level, weights: itemWeights }),
-    [abilityFacts, ctx.allProfiles, teamHeroes, matchedBuild, ctx.enemies, ctx.level, itemWeights]
+    () => ({ facts: abilityFacts, allProfiles: ctx.allProfiles, team: teamHeroes, build: targetBuild ?? matchedBuild, enemies: ctx.enemies, level: ctx.level, weights: itemWeights }),
+    [abilityFacts, ctx.allProfiles, teamHeroes, targetBuild, matchedBuild, ctx.enemies, ctx.level, itemWeights]
   );
 
   const [manual, setManual] = useState<number[] | null>(null);
@@ -154,7 +155,7 @@ export const ItemAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
   );
 
   const [buildId, setBuildId] = useState<string | null>(null);
-  const priorityBuild = savedBuilds.find((b) => b.id === buildId) ?? matchedBuild ?? savedBuilds.find((b) => b.featured) ?? savedBuilds[0] ?? null;
+  const priorityBuild = savedBuilds.find((b) => b.id === buildId) ?? targetBuild ?? matchedBuild ?? savedBuilds.find((b) => b.featured) ?? savedBuilds[0] ?? null;
   const priorities = useMemo(
     () => (priorityBuild ? buildItemPriorities(priorityBuild, ctx.items, ctx.profiles, actx) : null),
     [priorityBuild, ctx.items, ctx.profiles, actx]

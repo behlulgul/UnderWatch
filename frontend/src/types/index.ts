@@ -331,8 +331,19 @@ export interface BuildUnit {
   rank: number;          // 1, 2, or 3 stars (for builds: the target star level)
   keywords?: number[];   // Synergy keyword IDs
   core?: boolean;        // Build guide: hero the build depends on
+  buyAtLevel?: number;
+  upgradeAtLevel?: number;
+  rollPriority?: 1 | 2 | 3;
   items?: ItemSlot[];    // Optional items assigned to this unit
 }
+
+export interface BuildLevelStep {
+  goal: string;
+  buy: string[];
+  roll: boolean | string;
+}
+
+export type BuildLevelingStrategy = Partial<Record<`level${number}`, BuildLevelStep>>;
 
 export const BUILD_TIERS = ['S', 'A', 'B'] as const;
 export const BUILD_DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
@@ -370,6 +381,15 @@ export interface Build {
   items?: string[];
   flexibleHeroes?: number[]; // Alternative heroes (unit ids) that can replace non-core heroes
   featured?: boolean;        // Pinned: listed first and opened by default in the Build Creator
+  levelingStrategy?: BuildLevelingStrategy;
+  metadata?: {
+    gameVersion?: string;
+    gameMode?: string;
+    source?: string;
+    sourceDate?: string;
+    verified: boolean;
+    lastValidated?: string;
+  };
 }
 
 export interface BuildStats {

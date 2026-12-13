@@ -98,6 +98,7 @@ export const STAT_LABELS: Record<StatKey, string> = {
 export type StatPriorities = Record<StatKey, number>; // -2 to +2
 
 export interface FullTeamRecommendation {
+  analysis?: import('../engine/advisorContext').AnalysisMetadata;
   members: TeamMember[];
   synergies: SynergyInfo[];
   optimalLevel: OptimalLevelInfo;
@@ -516,7 +517,7 @@ export function createTeamScorer(
         const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
         if (rank >= 3) starMult = 9.0;
         else if (rank >= 2) starMult = 3.0;
-        else starMult = copies > 0 ? 1.0 : 0.3;
+        else starMult = 1.0;
       } else if (odds) {
         const remaining = poolCounts.get(uid)?.remaining ?? 0;
         const tierOdds = odds[`tier${hero.draftTier}` as keyof typeof odds] ?? 0;
@@ -655,6 +656,7 @@ export function buildRecommendation(
   shopIds: Set<number> = new Set(),
   isNowMode: boolean = false,
   ownedRanks: Map<number, number> = new Map(),
+  targetCopies?: Map<number, number>,
 ): FullTeamRecommendation {
   const avgStats = calculateAverageHeroStats(heroesData);
   const allHeroes = Object.values(heroesData.heroes);
@@ -695,7 +697,7 @@ export function buildRecommendation(
         const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
         if (rank >= 3) starMult = 9.0;
         else if (rank >= 2) starMult = 3.0;
-        else starMult = copies > 0 ? 1.0 : 0.3;
+        else starMult = 1.0;
       } else if (defaultOdds) {
         const remaining = pool?.remaining ?? 0;
         const tierKey = `tier${hero.tier}` as keyof typeof defaultOdds;
@@ -758,6 +760,7 @@ export function buildRecommendation(
     let teamRollScore = 0;
     const tierMap = new Map<number, { odds: number; heroCount: number }>();
     for (const hero of members) {
+      if (targetCopies && hero.copiesOwned >= (targetCopies.get(hero.unitId) ?? 1)) continue;
       const tierKey = `tier${hero.tier}` as keyof typeof odds;
       const tierProb = odds[tierKey] ?? 0;
       if (tierProb === 0) continue;

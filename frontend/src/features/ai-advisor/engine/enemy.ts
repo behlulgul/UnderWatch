@@ -2,6 +2,8 @@ import type { GameItem } from './items';
 import type { HeroProfile } from './profiles';
 import { phaseFit, type EnemyInfo, type GameContext } from './scoring';
 import { counterScore, type CounterMatch, type ItemStatCategory, type ThreatUnit } from './team';
+import { MAX_ADVICE_AGE_MS } from './advisorContext';
+import type { Build } from '@/types';
 
 export interface EnemyReport {
   enemy: EnemyInfo;
@@ -10,6 +12,11 @@ export interface EnemyReport {
   counters: { hero: HeroProfile; match: CounterMatch; total: number }[];
   items: GameItem[];
   positioning: string[];
+  danger: number | null;
+  matchedBuild: string | null;
+  contested: { name: string; copies: number }[];
+  observedItems: GameItem[];
+  dataStatus: 'known' | 'partial' | 'unknown';
 }
 
 const describeDamage = (attack: number, spell: number): string => {
@@ -19,7 +26,7 @@ const describeDamage = (attack: number, spell: number): string => {
 };
 
 /** Threats, weaknesses and counters for one opponent. */
-export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext): EnemyReport => {
+export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext, builds: Build[] = []): EnemyReport => {
   const a = enemy.analysis;
   const counters = ctx.allProfiles
     .map((hero) => {
@@ -44,6 +51,22 @@ export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext): EnemyReport =>
     .slice(0, 5);
 
   const positioning = [...new Set(a.threats.map((t) => t.positioning).filter((p): p is string => !!p))];
+  const ownIds = new Set((ctx.player?.units ?? []).map((unit) => unit.unit_id));
+  const raw = ctx.players?.find((player) => player.player_slot === enemy.playerSlot);
+  const contested = [...new Set((raw?.units ?? []).map((unit) => unit.unit_id))].filter((id) => ownIds.has(id))
+    .map((id) => ({
+      name: ctx.profiles.get(id)?.name ?? `#${id}`,
+      copies: (raw?.units ?? []).filter((unit) => unit.unit_id === id).reduce((sum, unit) => sum + 3 ** (unit.rank - 1), 0),
+    }));
+  const ids = new Set(a.units.map((unit) => unit.profile.id));
+  const matched = builds.map((build) => ({
+    build, overlap: new Set(build.units.filter((unit) => ids.has(unit.unit_id)).map((unit) => unit.unit_id)).size,
+  })).sort((x, y) => y.overlap - x.overlap)[0];
+  const own = (ctx.player?.units ?? []).filter((unit) => unit.position.y >= 0)
+    .flatMap((unit) => { const hero = ctx.profiles.get(unit.unit_id); return hero ? [hero] : []; });
+  const capturedAt = ctx.analysis?.generatedAt ?? Date.now();
+  const stamp = enemy.timestamp ? Date.parse(enemy.timestamp) : Number.NaN;
+  const dataStatus = !a.units.length ? 'unknown' : !Number.isFinite(stamp) || capturedAt - stamp > MAX_ADVICE_AGE_MS ? 'partial' : 'known';
 
   return {
     enemy,
@@ -52,5 +75,10 @@ export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext): EnemyReport =>
     counters,
     items,
     positioning,
+    danger: own.length && dataStatus === 'known' ? Math.round(100 * (1 - own.reduce((sum, hero) => sum + counterScore(hero, a).score, 0) / own.length)) : null,
+    matchedBuild: matched && matched.overlap >= 2 ? `${matched.build.name} (${matched.overlap} visible heroes overlap; estimate)` : null,
+    contested,
+    observedItems: enemy.heldItems ?? [],
+    dataStatus,
   };
 };

@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { Move } from 'lucide-react';
 import { useAbilitiesData } from '@/features/heroes/hooks/useAbilitiesData';
 import { formatAbilityDescription, getAbilityDescription } from '@/components/ui/AbilityDisplay/utils';
+import { getHeroNameById } from '@/utils/heroHelpers';
 import { allianceName } from '../engine/alliances';
-import { planMoves, recommendFormation, type Placement } from '../engine/positioning';
-import { recommendUnderlordCell } from '../engine/underlords';
+import { isPositioningContraption, planMoves, type Placement } from '../engine/positioning';
+import { recommendBoardFormation } from '../engine/underlords';
 import { DEFAULT_WEIGHTS, WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
 import { bestPartners } from '../engine/synergy';
-import { analyzeTeam } from '../engine/team';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 import { Card, Empty, EstimateNote, HeroIcon, MiniBoard, NeedsTeam, Reasons, TeamSourcePicker, TraitTags } from './common';
 
@@ -18,19 +18,14 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const enemies = against === 'all' ? ctx.enemies : ctx.enemies.filter((e) => e.name === against);
   const formation = useMemo(() => {
     // Only units on the board are positioned; the formation must not depend on their current cells.
-    const units = team.boardUnits.length ? team.boardUnits.map((u) => ({ unitId: u.unitId, rank: u.rank })) : team.units;
-    const analysis = analyzeTeam(units, ctx.profiles);
-    const heroFormation = recommendFormation(analysis.units, enemies.map((e) => e.analysis));
+    const boardHeroes = team.boardUnits.filter((u) => ctx.profiles.has(u.unitId));
+    const units = boardHeroes.length ? boardHeroes.map((u) => ({ unitId: u.unitId, rank: u.rank })) : team.units;
+    const contraptions = team.boardUnits
+      .filter((u) => isPositioningContraption(u.unitId))
+      .map((u) => ({ unitId: u.unitId, rank: u.rank }));
     const info = engine.underlords.find((u) => u.name === team.underlordName);
-    if (!info || !team.underlordUnit) return heroFormation;
-    const cell = recommendUnderlordCell(info, heroFormation.placements, ctx.profiles, analysis, enemies.map((e) => e.analysis));
-    return {
-      placements: [
-        ...heroFormation.placements,
-        { unitId: info.unitId, rank: team.underlordUnit.rank, name: info.name, role: 'Underlord' as const, x: cell.x, y: cell.y },
-      ],
-      notes: [`${info.name}: row ${cell.row}, col ${cell.col} (${cell.zone}) - ${cell.why}`, ...heroFormation.notes],
-    };
+    const underlord = info && team.underlordUnit ? { info, rank: team.underlordUnit.rank } : null;
+    return recommendBoardFormation(units, contraptions, ctx.profiles, enemies.map((e) => e.analysis), underlord);
   }, [team, ctx.profiles, enemies, engine.underlords]);
   const boardUnits = useMemo(
     () => (team.underlordUnit ? [...team.boardUnits, team.underlordUnit] : team.boardUnits),
@@ -42,7 +37,7 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const currentPlacements: Placement[] = boardUnits.map((u) => ({
     unitId: u.unitId,
     rank: u.rank,
-    name: ctx.profiles.get(u.unitId)?.name ?? team.underlordName ?? '',
+    name: ctx.profiles.get(u.unitId)?.name ?? getHeroNameById(u.unitId, heroesData),
     role: roleOfKey.get(u.key) ?? 'Melee damage',
     x: u.x,
     y: u.y,
@@ -144,6 +139,8 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
               <span className="adv-board__cell--melee">Melee damage</span>
               <span className="adv-board__cell--support">Support</span>
               <span className="adv-board__cell--ranged">Ranged damage</span>
+              <span className="adv-board__cell--barricade">Barricade</span>
+              <span className="adv-board__cell--target-dummy">Target Dummy</span>
             </div>
           </Card>
           <Card title="Placement">

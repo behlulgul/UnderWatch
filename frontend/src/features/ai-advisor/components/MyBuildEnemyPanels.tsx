@@ -183,14 +183,15 @@ export const MyBuildPanel = ({ engine }: { engine: AdvisorEngine }) => {
 
 export const EnemyPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const { heroesData, ctx } = engine;
-  const reports = useMemo(() => ctx.enemies.map((e) => analyzeEnemyReport(e, ctx)), [ctx]);
+  const reports = useMemo(() => ctx.enemies.map((e) => analyzeEnemyReport(e, ctx, engine.savedBuilds))
+    .sort((a, b) => (b.danger ?? -1) - (a.danger ?? -1)), [ctx, engine.savedBuilds]);
 
   if (!engine.inMatch) return <Empty>Enemy analysis needs a live match - opponents' boards come from the game.</Empty>;
   if (!reports.length) return <Empty>No opponent boards yet. They appear once the round's boards are known.</Empty>;
 
   return (
     <div className="adv-stack">
-      {reports.map((r) => (
+      {reports.map((r, index) => (
         <Card
           key={r.enemy.name}
           title={
@@ -200,6 +201,12 @@ export const EnemyPanel = ({ engine }: { engine: AdvisorEngine }) => {
           }
           aside={<span className="adv-muted">Damage: {r.mainDamage}</span>}
         >
+          <p className="adv-note">
+            {index === 0 && r.danger !== null ? 'Highest visible threat coverage gap (heuristic). ' : ''}
+            Data: {r.dataStatus}. {r.matchedBuild ?? 'No saved build match confirmed.'}
+          </p>
+          {r.contested.length > 0 && <p className="adv-note">Contested: {r.contested.map((hero) => `${hero.name} (${hero.copies} copies)`).join(', ')}</p>}
+          {r.observedItems.length > 0 && <p className="adv-note">Observed items: {r.observedItems.map((item) => item.name).join(', ')}</p>}
           <div className="adv-grid3">
             <div>
               <h4 className="adv-sub">Core heroes</h4>

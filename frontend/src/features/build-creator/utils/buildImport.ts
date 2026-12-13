@@ -23,9 +23,10 @@ import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
  *       "underlord": "Hobgen",
  *       "items": ["Blink Dagger", "Mekansm"],
  *       "heroes": [
- *         { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true },
+ *         { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true, "buyAtLevel": 4, "upgradeAtLevel": 5, "rollPriority": 1 },
  *         "Lich"
  *       ],
+ *       "levelingStrategy": { "level5": { "goal": "Upgrade core", "buy": ["Tusk"], "roll": "Situational" } },
  *       "flexible": ["Slardar"]
  *     }
  *   ]
@@ -200,6 +201,8 @@ type BuildMeta = Pick<
   | 'underlordAlternatives'
   | 'items'
   | 'flexibleHeroes'
+  | 'levelingStrategy'
+  | 'metadata'
 >;
 
 /** Underlord abilities in the configured game version, used to check imported "fighting styles". */
@@ -318,6 +321,37 @@ const parseBuildMeta = (
   }
   if (flexible.length) meta.flexibleHeroes = flexible;
 
+  if (obj.levelingStrategy !== undefined) {
+    if (!obj.levelingStrategy || typeof obj.levelingStrategy !== 'object' || Array.isArray(obj.levelingStrategy)) {
+      warnings.push('levelingStrategy must be an object - ignored.');
+    } else {
+      const strategy: NonNullable<Build['levelingStrategy']> = {};
+      for (const [key, value] of Object.entries(obj.levelingStrategy)) {
+        if (!/^level(?:[1-9]|10)$/.test(key) || !value || typeof value !== 'object' || Array.isArray(value)) {
+          warnings.push(`Invalid leveling strategy step "${key}" - ignored.`);
+          continue;
+        }
+        const step = value as Record<string, unknown>;
+        if (typeof step.goal !== 'string' || !step.goal.trim() ||
+            !Array.isArray(step.buy) || !step.buy.every((item) => typeof item === 'string') ||
+            !(typeof step.roll === 'boolean' || (typeof step.roll === 'string' && step.roll.trim()))) {
+          warnings.push(`Invalid leveling strategy step "${key}" (goal, buy and roll required) - ignored.`);
+          continue;
+        }
+        strategy[key as `level${number}`] = { goal: step.goal.trim(), buy: toStringList(step.buy), roll: step.roll };
+      }
+      if (Object.keys(strategy).length) meta.levelingStrategy = strategy;
+    }
+  }
+
+  if (obj.metadata && typeof obj.metadata === 'object' && !Array.isArray(obj.metadata)) {
+    const raw = obj.metadata as Record<string, unknown>;
+    meta.metadata = { verified: false };
+    for (const key of ['gameVersion', 'gameMode', 'source', 'sourceDate', 'lastValidated'] as const) {
+      if (typeof raw[key] === 'string' && raw[key].trim()) meta.metadata[key] = raw[key].trim();
+    }
+    if (raw.verified === true) warnings.push('Imported verification claims are untrusted; build kept unverified.');
+  }
   for (const key of Object.keys(meta) as (keyof BuildMeta)[]) {
     if (meta[key] === undefined) delete meta[key];
   }
@@ -359,7 +393,7 @@ const parseBuild = (
   const warnings: string[] = [];
   const taken = new Set<string>();
   const placed: BuildUnit[] = [];
-  const unplaced: { unit_id: number; rank: number; core?: boolean }[] = [];
+  const unplaced: Omit<BuildUnit, 'position'>[] = [];
   // Build-level "core": ["Tusk", ...] list, as an alternative to per-hero "core": true.
   const coreIds = new Set(
     toStringList(obj.core ?? obj.coreHeroes)
@@ -391,7 +425,19 @@ const parseBuild = (
     }
 
     const core = toBool(heroObj.core) || coreIds.has(unitId);
-    const extra = core ? { core: true } : {};
+    const extra: Partial<BuildUnit> = core ? { core: true } : {};
+    for (const field of ['buyAtLevel', 'upgradeAtLevel', 'rollPriority'] as const) {
+      const value = heroObj[field];
+      if (value === undefined) continue;
+      const max = field === 'rollPriority' ? 3 : 10;
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > max) {
+        warnings.push(`"${heroName}": ${field} must be an integer from 1 to ${max} - ignored.`);
+      } else if (field === 'rollPriority') {
+        extra.rollPriority = value as 1 | 2 | 3;
+      } else {
+        extra[field] = value;
+      }
+    }
 
     const row = toInt(heroObj.row);
     const col = toInt(heroObj.col ?? heroObj.column);
@@ -545,8 +591,12 @@ Answer with ONLY one JSON code block in exactly this format, no other text:
       "underlord": { "recommended": "Hobgen", "position": { "row": 2, "col": 4 } },
       "items": ["Blink Dagger", "Mekansm"],
       "heroes": [
-        { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true }
+        { "hero": "Tusk", "stars": 2, "row": 1, "col": 4, "core": true, "buyAtLevel": 4, "upgradeAtLevel": 5, "rollPriority": 1 }
       ],
+      "levelingStrategy": {
+        "level4": { "goal": "Early board", "buy": ["Tusk"], "roll": false },
+        "level5": { "goal": "Upgrade core", "buy": ["Tusk"], "roll": "Situational" }
+      },
       "flexible": ["Slardar"]
     }
   ]
@@ -556,6 +606,9 @@ Rules:
 - Exactly 10 heroes per build, each hero at most once per build.
 - "stars": the TARGET star level for the end game (1, 2 or 3), not what you have early.
 - "core": true for the 3-5 heroes the build cannot work without; leave it out for the others.
+- "buyAtLevel" and "upgradeAtLevel": suggested player levels 1-10, not rounds or hero star levels. "rollPriority": 1 (high), 2 (situational), or 3 (low).
+- Include a "levelingStrategy" step for each level 4-10 with goal, buy (array of hero names) and roll (boolean or brief condition). Preserve gold and allow situational deviations.
+- Do not claim a historical meta or patch-specific composition is verified without a cited source.
 - "row": 1 = front line (closest to the enemy, tanks) ... 4 = back line (ranged carries, supports).
 - "col": 1-8 from left to right. Every hero needs a unique row/col pair.
 - "tier": S, A or B. "difficulty": Easy, Medium or Hard. "playstyle": Aggressive, Defensive or Balanced.

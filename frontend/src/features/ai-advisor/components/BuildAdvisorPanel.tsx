@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Hammer } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { buildTier, rankBuilds, type BuildEvaluation } from '../engine/builds';
+import { BUILD_METRIC_LABELS, buildTier, rankBuilds, type BuildEvaluation, type BuildMetricKey } from '../engine/builds';
+import { discoverBuilds } from '../engine/buildPlanning';
+import type { Build } from '@/types';
 import { itemPriority, rankItemsForHero, type ItemAdvisorContext } from '../engine/itemAdvisor';
 import type { Placement } from '../engine/positioning';
 import { WEIGHT_LABELS, type ScorePart } from '../engine/scoring';
@@ -10,6 +12,8 @@ import { COUNTER_RULES } from '../engine/team';
 import { disabledAbilityNames, underlordsForBuild, type UnderlordPosition } from '../engine/underlords';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 import { Card, Empty, EstimateNote, HeroIcon, LetterBadge, MiniBoard, Reasons, ScorePill } from './common';
+import { BuildLevelPlan } from './BuildLevelPlan';
+import { BuildPlanDetails } from './BuildPlanDetails';
 
 type TierFilter = 'All' | 'S' | 'A' | 'B';
 
@@ -229,11 +233,27 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
         </Button>
       </div>
       <div className="adv-meta">
-        {[b.difficulty, b.playstyle, b.underlord && `Underlord: ${b.underlord}`, ev.fit !== null && `${ev.reach} (${Math.round(ev.fit * 100)}% owned)`]
+        {[b.difficulty, b.playstyle, b.underlord && `Underlord: ${b.underlord}`, ev.fit !== null && `${ev.reach} (legacy fit ${Math.round(ev.fit * 100)}/100)`]
           .filter(Boolean)
           .join(' · ')}
       </div>
       {b.description && <p className="adv-desc">{b.description}</p>}
+      <p className="adv-note">
+        {b.metadata?.verified && b.metadata.source && b.metadata.lastValidated ? 'Source marked verified (not independently certified)' : 'Unverified build'}
+        {' · '}{b.metadata?.gameMode ?? 'Mode unknown'} · {b.metadata?.gameVersion ?? 'Version unknown'}
+        {b.metadata?.source && ` · Source: ${b.metadata.source}`}
+      </p>
+      <div className="adv-metric-grid">
+        {(Object.keys(BUILD_METRIC_LABELS) as BuildMetricKey[]).map((key) => (
+          <div className="adv-metric" key={key} title={ev.metrics[key].reason}>
+            <span>{BUILD_METRIC_LABELS[key]}</span>
+            <strong>{ev.metrics[key].value ?? 'UNKNOWN'}{ev.metrics[key].value !== null ? '/100' : ''}</strong>
+            <small>{ev.metrics[key].status}</small>
+          </div>
+        ))}
+      </div>
+      <BuildPlanDetails build={b} engine={engine} />
+      <BuildLevelPlan build={b} profiles={engine.ctx.profiles} currentLevel={engine.source === 'live' ? engine.ctx.level : undefined} />
 
       {ev.steps.length > 0 && (
         <Card title="How to get there from your board">
@@ -344,16 +364,27 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
   );
 };
 
-export const BuildAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
+export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngine; onUseBuild?: (build: Build) => Promise<void> }) => {
   const [filter, setFilter] = useState<TierFilter>('All');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const liveOwned = engine.source === 'live' ? engine.team.owned : new Map<number, number>();
-  const liveBoard = engine.source === 'live' ? engine.team.boardIds : [];
+  const [mode, setMode] = useState<'saved' | 'discovery'>('saved');
+  const [metric, setMetric] = useState<BuildMetricKey>('currentFit');
+  const [using, setUsing] = useState(false);
+  const [useError, setUseError] = useState<string | null>(null);
+  const liveOwned = useMemo(() => {
+    const result = new Map<number, number>();
+    for (const unit of engine.me?.units ?? []) result.set(unit.unit_id, Math.max(result.get(unit.unit_id) ?? 0, unit.rank));
+    return result;
+  }, [engine.me]);
+  const liveBoard = useMemo(() => (engine.me?.units ?? []).filter((unit) => unit.position.y >= 0).map((unit) => unit.unit_id), [engine.me]);
+  const discovered = useMemo(() => discoverBuilds(engine.liveCtx), [engine.liveCtx]);
 
   const ranked = useMemo(
-    () => rankBuilds(engine.savedBuilds, engine.ctx, liveOwned, liveBoard),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine.savedBuilds, engine.ctx, engine.team, engine.source]
+    () => rankBuilds(mode === 'saved' ? engine.savedBuilds : discovered, engine.liveCtx, liveOwned, liveBoard)
+      .filter((entry) => entry.compatibility !== 'incompatible')
+      .sort((a, b) => (b.metrics[metric].value ?? -1) - (a.metrics[metric].value ?? -1) ||
+        (b.metrics.quality.value ?? 0) - (a.metrics.quality.value ?? 0)),
+    [engine.savedBuilds, discovered, engine.liveCtx, liveOwned, liveBoard, mode, metric]
   );
   const shown = filter === 'All' ? ranked : ranked.filter((r) => buildTier(r.build) === filter);
   const selected = shown.find((r) => r.build.id === selectedId) ?? shown[0];
@@ -364,18 +395,19 @@ export const BuildAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
     ? ranked.filter((r) => r !== selected && r.allianceTargets[0]?.keyword !== selected.allianceTargets[0]?.keyword).slice(0, 3)
     : [];
 
-  if (engine.savedBuilds.length === 0) {
-    return (
-      <Empty>
-        No saved builds yet. Import S/A tier builds from ChatGPT (or create your own) in the <strong>Build Creator</strong>, then
-        come back to compare them against your game.
-      </Empty>
-    );
-  }
-
   return (
     <div className="adv-split">
       <div className="adv-split__list">
+        <div className="adv-filter">
+          <button type="button" className={mode === 'saved' ? 'is-active' : ''} onClick={() => setMode('saved')}>Saved builds</button>
+          <button type="button" className={mode === 'discovery' ? 'is-active' : ''} onClick={() => { setMode('discovery'); setFilter('All'); }}>Live discovery</button>
+        </div>
+        <label className="adv-source">Compare by:
+          <select value={metric} onChange={(event) => setMetric(event.target.value as BuildMetricKey)}>
+            {(Object.keys(BUILD_METRIC_LABELS) as BuildMetricKey[]).map((key) => <option key={key} value={key}>{BUILD_METRIC_LABELS[key]}</option>)}
+          </select>
+        </label>
+        <p className="adv-note">{mode === 'discovery' ? 'Generated candidates, not verified meta builds. Need fresh live data.' : 'Different modes/eras are excluded from live ranking. Unknown versions remain explicitly unverified.'}</p>
         <div className="adv-filter">
           {(['All', 'S', 'A', 'B'] as TierFilter[]).map((t) => (
             <button key={t} type="button" className={filter === t ? 'is-active' : ''} onClick={() => setFilter(t)}>
@@ -411,8 +443,15 @@ export const BuildAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
                 <span className="adv-rank__name">
                   {r.build.name}
                   <span className="adv-muted">
-                    {r.fit !== null ? `${r.reach} · ${Math.round(r.fit * 100)}% owned` : r.build.difficulty ?? ''}
+                    {BUILD_METRIC_LABELS[metric]}: {r.metrics[metric].value ?? 'UNKNOWN'}
                   </span>
+                  {r.heroes.length > 0 && (
+                    <span className="adv-rank__hero-strip">
+                      {r.heroes.map((hero) => (
+                        <HeroIcon key={hero.profile.id} unitId={hero.profile.id} heroesData={engine.heroesData} label={false} />
+                      ))}
+                    </span>
+                  )}
                 </span>
                 <ScorePill value={r.score} />
               </button>
@@ -423,6 +462,17 @@ export const BuildAdvisorPanel = ({ engine }: { engine: AdvisorEngine }) => {
         <EstimateNote />
       </div>
       <div className="adv-split__detail">
+        {selected && onUseBuild && <>
+          <button type="button" className="adv-weights-btn" disabled={using} onClick={async () => {
+            setUsing(true); setUseError(null);
+            try { await onUseBuild(selected.build); }
+            catch (error) {
+              console.error('Failed to select advisor build:', error);
+              setUseError(error instanceof Error ? error.message : 'Could not activate this build.');
+            } finally { setUsing(false); }
+          }}>{using ? 'Selecting…' : 'Use this plan in Team Optimizer'}</button>
+          {useError && <p className="adv-con" role="alert">{useError}</p>}
+        </>}
         {selected ? <BuildDetail ev={selected} engine={engine} /> : <Empty>Select a build.</Empty>}
         {alternatives.length > 0 && (
           <Card title="Alternative builds (different main alliance)">
