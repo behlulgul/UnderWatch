@@ -227,13 +227,13 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
       <div className="adv-detail__head">
         {buildTier(b) && <LetterBadge letter={buildTier(b)!} />}
         <h3>{b.name}</h3>
-        <ScorePill value={ev.score} />
+        {ev.metrics.quality.value !== null && <ScorePill value={ev.metrics.quality.value} title="Composition quality; not current fit or win probability" />}
         <Button variant="secondary" size="small" onClick={() => navigate('/build-creator', { state: { loadBuild: b } })}>
           <Hammer size={14} /> Open in Build Creator
         </Button>
       </div>
       <div className="adv-meta">
-        {[b.difficulty, b.playstyle, b.underlord && `Underlord: ${b.underlord}`, ev.fit !== null && `${ev.reach} (legacy fit ${Math.round(ev.fit * 100)}/100)`]
+        {[b.difficulty, b.playstyle, b.underlord && `Underlord: ${b.underlord}`]
           .filter(Boolean)
           .join(' · ')}
       </div>
@@ -253,7 +253,7 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
         ))}
       </div>
       <BuildPlanDetails build={b} engine={engine} />
-      <BuildLevelPlan build={b} profiles={engine.ctx.profiles} currentLevel={engine.source === 'live' ? engine.ctx.level : undefined} />
+      <BuildLevelPlan build={b} profiles={engine.ctx.profiles} currentLevel={engine.liveCtx.level || undefined} />
 
       {ev.steps.length > 0 && (
         <Card title="How to get there from your board">
@@ -419,17 +419,17 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
           <div className="adv-compare">
             {bestS && (
               <span>
-                Best S: <strong>{bestS.build.name}</strong> <ScorePill value={bestS.score} />
+                Best S: <strong>{bestS.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestS.metrics[metric].value ?? 'UNKNOWN'}
               </span>
             )}
             {bestA && (
               <span>
-                Best A: <strong>{bestA.build.name}</strong> <ScorePill value={bestA.score} />
+                Best A: <strong>{bestA.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestA.metrics[metric].value ?? 'UNKNOWN'}
               </span>
             )}
           </div>
         )}
-        {!engine.hasLiveTeam && <p className="adv-note">No live match: builds are ranked on strategic quality only.</p>}
+        {!engine.hasLiveTeam && <p className="adv-note">No live match: current fit, accessibility and execution are unknown. Use Build quality for composition-only comparison.</p>}
         <ul className="adv-rank">
           {shown.map((r, i) => (
             <li key={r.build.id}>
@@ -453,12 +453,12 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
                     </span>
                   )}
                 </span>
-                <ScorePill value={r.score} />
+                {r.metrics[metric].value !== null && <ScorePill value={r.metrics[metric].value!} title={r.metrics[metric].reason} />}
               </button>
             </li>
           ))}
         </ul>
-        {!shown.length && <Empty>No {filter} tier builds saved.</Empty>}
+        {!shown.length && <Empty>{mode === 'discovery' ? 'No live candidates. Wait for fresh board and shop data.' : `No compatible ${filter} builds saved.`}</Empty>}
         <EstimateNote />
       </div>
       <div className="adv-split__detail">
@@ -473,7 +473,7 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
           }}>{using ? 'Selecting…' : 'Use this plan in Team Optimizer'}</button>
           {useError && <p className="adv-con" role="alert">{useError}</p>}
         </>}
-        {selected ? <BuildDetail ev={selected} engine={engine} /> : <Empty>Select a build.</Empty>}
+        {selected ? <BuildDetail ev={selected} engine={{ ...engine, ctx: engine.liveCtx }} /> : <Empty>Select a build.</Empty>}
         {alternatives.length > 0 && (
           <Card title="Alternative builds (different main alliance)">
             <ul className="adv-list">
@@ -482,7 +482,7 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
                   <button type="button" className="adv-link" onClick={() => setSelectedId(a.build.id)}>
                     {a.build.name}
                   </button>{' '}
-                  <ScorePill value={a.score} />{' '}
+                  <span>{BUILD_METRIC_LABELS[metric]}: {a.metrics[metric].value ?? 'UNKNOWN'}</span>{' '}
                   <span className="adv-muted">{a.allianceTargets.slice(0, 3).map((x) => x.name).join(', ')}</span>
                 </li>
               ))}

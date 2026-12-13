@@ -6,7 +6,8 @@ Bu belge mevcut kodun çalışma mantığını özetler ve ilerideki geliştirme
 
 - **AI Advisor**, bütün danışman sekmelerini kapsayan ekranın adıdır.
 - **Team Optimizer**, mevcut oyunda kullanılabilecek takımları arar; seçili build varsa hedef kadroyu ona bağlar.
-- **Build Advisor**, kayıtlı build'leri mevcut sahiplik, havuz, rakipler ve eşyalarla karşılaştırıp sıralar.
+- **Build Advisor**, kayıtlı build'leri karşılaştırır; **Live discovery** ile canlı duruma uygun yeni, doğrulanmamış kompozisyon adayları da üretir.
+- Sağdaki **Recommended action**, tek harcama önceliğini, maliyeti ve sonrasında yapılacak kontrolü gösterir. Mevcut tahta ve seçili build ayrı değerlendirilir; gerekçeleri kapalı detaylarda kalır.
 - Sistem kendi kendine öğrenen bir model veya savaş simülatörü değildir. Kurallar, oyun verileri ve yaklaşık puanlamalar kullanır.
 - **Copy coach prompt**, motor sonuçlarını harici bir dil modeline sorabilmek için panoya metin kopyalar. Bu işlem otomatik bir model çağrısı yapmaz.
 - Puanlar kazanma olasılığı değildir. Farklı panellerdeki puanlar da aynı ölçeği veya amacı temsil etmez.
@@ -38,7 +39,7 @@ Başlıca girdiler:
 Oynanan karakter, public ve private verilerdeki `player_slot` eşleştirilerek bulunur.
 Sahiplik tahta ve bench'i kapsar; mevcut formasyon ise yalnızca tahtadaki birimlerle hesaplanır.
 
-### Snapshot güvenilirliği (ilk sprint)
+### Snapshot güvenilirliği
 
 [advisorContext.ts](frontend/src/features/ai-advisor/engine/advisorContext.ts), mevcut modelleri kullanarak tek canlı maç bağlamını üretir. Team Optimizer artık ayrıca Redux veya havuz hesabı okumaz; aynı engine girdilerini kullanır.
 
@@ -52,7 +53,7 @@ Sahiplik tahta ve bench'i kapsar; mevcut formasyon ise yalnızca tahtadaki birim
 
 Analiz kimliği: maç, snapshot, seçili build, oyun verisi içerik parmak izi ve yapılandırma parmak izi. Yapılandırma; stratejik/eşya ağırlıklarını, build içeriğini, analiz kaynağını, optimizer pin/stat tercihlerini ve Sync sayacını kapsar. Worker mesajları bu kimliği taşır; eski kimlik veya iş numarası olan mesajlar uygulanmaz. Sadece aynı arama girdileri kaldığında önceki takım yeni snapshot üzerinde yeniden oluşturulur; her pakette yeni worker araması başlatılmaz. Maç/veri sürümü değişirse eski arama tohumu bırakılır.
 
-`Analysis data` bölümünde kaynak yaşı, sequence'ler, sürümler, seçili build, analiz kaynağı ve uyarılar görülebilir. Ekonomi/3★/roll sonuçları metadata zarfıyla, worker ve build sıralaması sonuçları kendi metadata alanıyla ilişkilidir. Güven seviyesi sayısal kazanma olasılığı değildir; geçerli analiz de sezgisel olduğu için `limited` kalır.
+`Analysis data` bölümünde kaynak yaşı, sequence'ler, sürümler, seçili build, analiz kaynağı ve uyarılar görülebilir. Ekonomi ve 3★ çıktıları ortak `DecisionPlan.metadata` taşır; roll, worker ve build sıralaması da aynı analiz kimliğine bağlıdır. Güven seviyesi sayısal kazanma olasılığı değildir; geçerli analiz de sezgisel olduğu için `limited` kalır.
 
 ### Kahraman profili
 
@@ -132,7 +133,9 @@ Build değişince eski takımın sıcak başlangıcı bırakılır; normal canl�
 
 ### Roll mu, level mı?
 
-[economyAdvice.ts](frontend/src/features/ai-advisor/utils/economyAdvice.ts) bir ekonomik optimizasyon simülasyonu değil, sıralı bir karar ağacıdır:
+[economyAdvice.ts](frontend/src/features/ai-advisor/utils/economyAdvice.ts) uzman ekonomi politikasını üretir. Son kararı [decisionEngine.ts](frontend/src/features/ai-advisor/engine/decisionEngine.ts) verir; bunlar savaş veya ekonomik gelecek simülasyonu değildir.
+
+Uzman politikasının sırası:
 
 1. Can, altın, level ve tahta verisi geçersizse bekler.
 2. Shop'ta alınabilir hedef varsa önce satın almayı önerir; maliyet ve bench doluluğunu denetler.
@@ -154,6 +157,21 @@ Build seçiliyse satın alma / roll hedefleri doğrudan onun kahramanlarından g
 Level 7 dahil, kaydedilmiş 1★ hedefler için geçici 2★ yatırımı da kabul edilir; daha sonra kayıtlı hedef esas alınır.
 Havuz ve shop hesapları hangi hedefin bulunabileceğini değerlendirir; gerçek kazanma ihtimalini hesaplamaz.
 
+#### Tek ana aksiyon nasıl seçiliyor?
+
+- Seçili build, normal koşullarda yatırım yönünü belirler. Düşük can, kayıp serisi ve görünür rakip baskısı acil durum oluşturuyorsa mevcut tahtanın güçlendirilmesi öne alınabilir.
+- Boş slota birim yerleştirme ve shop'ta doğrulanmış anlık birleşme, geleceğe dönük yatırımdan önce değerlendirilir.
+- Dolu bench'te yalnızca korunmayan, fiyatı bilinen bir yedek satışı önerilebilir. Sahadaki birim için `SELL` üretilmez. Hedef zaten tamamlanmışsa yer açmak için satış yapılmaz.
+- Ücretli roll, hem gösterilen hedefi satın alacak altını hem rezervi bırakmalıdır. Bench doluyken olası birleşme veya güvenli satış yoksa roll durdurulur.
+- Ana kart: aksiyon, kahraman/hedef, maliyet, risk, kısa neden ve bir sonraki kontrol. Alternatif ve 2–3 aşamalı koşullu plan kapalı detaylardadır.
+- `comparison`, mümkün olan satın alma, roll, kullanılabilir ek slot için level ve biriktirme seçeneklerini taşır. Her seçenek her snapshot'ta mümkün değildir.
+- Aynı aksiyon türünün farklı kahramanları veya level hedeflerini göstermesi de çelişki kabul edilir. Girdi kimlikleri ayrıca kontrol edilir.
+- Eski shop/tahta arama kartları ikincil seçeneklerdir; ana öneriye ek harcama emirleri değildir.
+
+`expectedBaseGain`, `tier × 2.2^(yıldız−1)` gücü üzerinden sınırlı bir karşılaştırmadır; gerçek hasar, altın başına savaş getirisi veya kazanma olasılığı değildir. Roll için bir kopya isabet ihtimaliyle ağırlıklandırılır; yetenekler, boşalan slotu doldurma ve ortak savaş etkileşimleri simüle edilmez.
+
+İki round altın senaryosu yalnızca bildirilen `gold_earned_this_round` iki kez tekrar ederse elde kalacak altını gösterir. Gelecek faiz, seri geliri, hasar ve ek alışverişler bilinmediği için hesaplanmış gibi gösterilmez.
+
 ### 3★ yatırım öncelikleri
 
 [threeStarAdvice.ts](frontend/src/features/ai-advisor/utils/threeStarAdvice.ts):
@@ -164,7 +182,7 @@ Havuz ve shop hesapları hangi hedefin bulunabileceğini değerlendirir; gerçek
 - Aynı anda en fazla bir kahraman P1 olur.
 - Build seçiliyse sadece sahip olunan build kahramanları listelenir; kayıtlı hedefi 3★ olmayan kahraman için 3★ kovalamaca önerilmez.
 
-Buradaki carry tespiti temel saldırı DPS'ine, tank tespiti temel dayanıklılığa dayanır; bütün yetenek gücünü kapsamaz.
+Carry tespiti temel saldırı DPS'ine, tank tespiti temel dayanıklılığa dayanır. Veri varsa stun, heal ve summon yetenekleri yardımcı rol olarak dikkate alınır; bütün yetenek gücü hesaplanmaz. Detaylarda eksik satın alma altını, yaklaşık roll altını, level maliyeti ve temel güç farkı bulunur.
 
 ### Optimal Roll Level ve level planı
 
@@ -178,9 +196,9 @@ Buradaki carry tespiti temel saldırı DPS'ine, tank tespiti temel dayanıklıl�
 
 - **Target Build:** kayıtlı build konumlarını korur. BOARD / BENCH mevcut sahipliği ve yıldızları; NEED eksik kahramanı ve kayıtlı hedef yıldızını gösterir. Canlı tahtanın bütün koordinatlarını bu görünüme kopyalamaz.
 - **Owned team formation:** sadece mevcut tahtadaki kahramanlar, Barricade, Target Dummy ve görünen Underlord için öneri üretir; bench'i otomatik sahaya eklemez.
-- Konumlandırma roller ve rakip tehditleriyle çalışır; normal ve aynalanmış dizilimlerden hareket tasarrufu sağlayanı seçebilir.
+- Konumlandırma roller ve seçilen rakibin tehditleriyle çalışır. Position Optimizer'da **Normal / Mirrored / Auto** seçilebilir. Auto hareket maliyetini azaltır; rakip kare mesafelerini ve saldırı yollarını simüle ederek savaş optimumu bulmaz.
 - Geçersiz / çakışan konumlar veya eksik Underlord bilgisi öneriyi sınırlayabilir.
-- Eşya ataması uyum puanlarını sıralayan açgözlü bir eşleştirmedir; küresel optimum garantisi yoktur. Aynı kahramanın farklı kopyaları için ayrıntılı eşya ataması sınırlıdır.
+- Eşya ataması [assignment.ts](frontend/src/features/ai-advisor/engine/assignment.ts) içindeki Hungarian algoritmasını kullanır: verilen taşıyıcı slotları için toplam **toplanabilir uyum puanını** en yükseğe çıkarır. Bir slota en fazla bir eşya atanır, yasak eşleşmeler kullanılmaz, artan eşyalar boşta bırakılabilir. Eşyaların birlikte savaş etkileşimlerinin optimumu değildir; aynı kahramanın fiziksel kopyalarını ayırt eden sunum hâlâ sınırlıdır.
 
 ### Sync ne yapıyor?
 
@@ -190,10 +208,19 @@ Seçimi, pin'leri ve istatistik tercihlerini silmez. Eski worker sonuçları iş
 
 ## 5. Build Advisor nasıl sıralıyor?
 
-Ana hesap [builds.ts](frontend/src/features/ai-advisor/engine/builds.ts) içindeki `evaluateBuild` ve `rankBuilds` fonksiyonlarıdır.
-Yeni build üretmez; kaydedilmiş, boş olmayan build'leri değerlendirir.
+Ana hesap [builds.ts](frontend/src/features/ai-advisor/engine/builds.ts) içindeki `evaluateBuild` ve `rankBuilds` fonksiyonlarıdır. Ekrandaki sıralama seçilen metriğe göre yapılır; eşitlikte kompozisyon kalitesi kullanılır. Varsayılan metrik Current fit'tir.
 
-### A. Stratejik kalite: 0–100
+| Ayrı metrik | Anlam |
+| --- | --- |
+| Build quality | Yalnız kompozisyonun synergy, alliance ve dayanıklılık değeri; sahiplik, rakip ve ekonomiden bağımsız |
+| Current fit | Core ağırlıklı en yüksek yıldız ilerlemesi; havuz katkısı içermez, birebir kopya yüzdesi değildir |
+| Accessibility | Eksik hedeflerin görünür havuz payı; mevcut shop'ta görünen hedef erişilebilir sayılır; tamamlama ihtimali değildir |
+| Matchup | Görünür rakip tehditlerine sezgisel karşılık; rakip yoksa UNKNOWN |
+| Execution | Mevcut altının minimum eksik satın alma maliyetine oranı; roll/XP/gelecek gelir hariç kısmi gösterge |
+
+Eksik veri UNKNOWN, sınırlı veri partial olarak belirtilir. Bayat canlı sahiplik/ekonomi skorları kesin bilgi olarak sunulmaz. Aşağıdaki eski birleşik skorlar iç hesaplarda geriye uyumluluk için korunur; ekranda gerçek “owned %” gibi gösterilmez.
+
+### A. İç stratejik skor: 0–100
 
 Varsayılan ortak ağırlıklar:
 
@@ -225,7 +252,7 @@ fit = 0.75 × sahiplik_oranı
 Sahip olunmayan kahramanın sahiplik katkısı sıfırdır.
 Eksik kahraman yoksa havuz bileşeni 1 kabul edilir; havuz bilgisi olmayan eksik kahramanda 0.5 kullanılır.
 
-**Önemli:** Ekrandaki fit / “owned %”, sadece gerçekten sahip olunan kahraman yüzdesi değildir; havuz erişilebilirliğini de içerir.
+**Önemli:** Bu eski fit formülü yalnızca sahipliği ölçmez; havuz erişilebilirliğini de içerir. Yeni Current fit metriği bundan ayrıdır.
 En yüksek yıldızı kullandığı için 2★ yanında birikmiş ilave kopyaları fit formülü tam olarak değerlendirmez.
 
 ### C. Son puan
@@ -276,33 +303,42 @@ Devre dışı yetenekler hesaba katılmaz.
 Build Advisor'ın gösterdiği motor Underlord'u ile Target Build'de kaydedilmiş Underlord farklı olabilir.
 
 Build Advisor'da bir karta tıklamak, Team Optimizer'ın `Target build` seçimini otomatik değiştirmez; bunlar ayrı seçim durumlarıdır.
+**Use this plan in Team Optimizer** açıkça hedef seçer. Üretilmiş plan önce sunucuya kaydedilip tekrar okunur; sunucu metadata'yı korumuyorsa başarı gösterilmez, backend'in güncel kodla yeniden başlatılması istenir.
 
-## 6. Bilinen sınırlar ve iyileştirme öncelikleri
+### F. Canlı keşif, acquisition ve geçiş
 
-İlk sprintte sağ panel iki değerlendirmeyi ayırır:
+[buildPlanning.ts](frontend/src/features/ai-advisor/engine/buildPlanning.ts):
 
-- **Your current situation:** seçili build'den bağımsız, sahip olunan mevcut takımın ekonomi değerlendirmesi.
-- **Build plan:** aynı canlı durumla seçili build'in kopya/yıldız hedeflerini izleyen alternatif plan.
+- Sahiplik, shop, görünen havuz, eşyalar, rakipler ve alliance tohumlarından sınırlı/deterministik greedy arama yapar; en fazla üç farklı aday gösterir. Tüm olası takımları taramaz, doğrulanmış tarihsel meta keşfi iddia etmez.
+- Sadece elde, shop'ta veya görünür havuzda bulunan kahramanlar kullanılır. En güçlü sahip olunan yıldız korunur. Can/altın/havuz uygunsa yakın düşük maliyetli bir core için tek 3★ yatırım hedefi oluşturulabilir.
+- Acquisition tablosu core/öncelik, eldeki ve eksik kopya, arama/yükseltme leveli, shop, havuz ve minimum satın alma maliyetini ayırır.
+- Roll altını, mevcut shop teklifleri düşüldükten sonra her eksik kopyada havuz azaltılarak `güncel_roll_ücreti / p_shop` toplanmasıdır. Shop başına tek hedef kopya yaklaşımıdır; bedava gelecek shop'ları ve rakip alışverişlerini modellemez. Güncel roll ücretsizse sonraki ücret doğrulanmadığından uzun arama maliyeti UNKNOWN kalır.
+- Geçiş, hazır replacement olmadan sahayı bozmaz; aktif alliance'ları korumayı, geçici kahramanları ve minimum alışveriş altınını gösterir. Tablo toplamı bütün yıldız hedeflerini aynı anda kovalamak için bütçe emri değildir.
+- Lv1–4 erken oyun kartı, sahip olunan güçlü takım tahminini, geçici alliance'ı, yakın yükseltmeleri ve birkaç uzun vadeli yönü gösterir.
 
-Aksiyon türleri farklıysa bu fark açıkça raporlanır; iki tavsiye art arda uygulanacak emirler değildir. `Input consistency`, optimizer/ekonomi/3★ sonuçlarının aynı snapshot, build ve sürümlere bağlı olup olmadığını gösterir; owned aramasında shop'un bilinçli olarak dışlandığını açıklar. Build Advisor'ın canlı geçiş adımları da veri güvenilir değilken gizlenir; stratejik puan katsayıları değişmez. Coach prompt, snapshot kimliğini ve güvenilirlik uyarılarını içerir.
+Build metadata: `gameMode`, `gameVersion`, `source`, `sourceDate`, `verified`, `lastValidated`. Bilinen farklı mod/dönem canlı sıralamadan çıkarılır; seçiliyse harcama kapatılır. Sürümü belirsiz kayıtlar doğrulanmış sayılmaz. JSON import'u kendi `verified: true` beyanıyla sertifikalı hale gelemez.
 
-Henüz tek nihai aksiyon seçen bir Decision Engine yoktur. Aynı aksiyon türünün farklı kahramanları hedeflemesi, modüller arası bütün çelişkiler ve expected value karşılaştırması otomatik çözülmez. Bunlar sonraki sprintte yapılandırılmış aksiyon modeliyle ele alınmalıdır.
+## 6. Rakip, bench ve yerel karar geçmişi
 
-Aşağıdakiler kalan geliştirme önerileridir:
+- [enemy.ts](frontend/src/features/ai-advisor/engine/enemy.ts), yıldız/tier gücü ve karşılık eksikliğiyle tahmini tehlike sıralar; görünür core'ları, eşya isimlerini, ortak toplanan kopyaları ve en az iki kahraman kesişen olası build'i gösterir. Eksik/bayat/gelecek zaman damgasında tehlike UNKNOWN'dur; isim eşleşmesi kesin rakip build tespiti değildir.
+- [benchManager.ts](frontend/src/features/ai-advisor/engine/benchManager.ts), keep/upgrade/temporary/sell ayrımı yapar. Pin'ler, seçili hedef kopyaları, yatırım adayları ve bir kopya eksik yükseltmeler korunur. Ardışık satış adaylarında daha önce serbest bırakılmış kopyalar hesaba katılır. Satış geliri yalnız bildirilen `gold_value` varsa kullanılır.
+- [matchAnalytics.ts](frontend/src/features/ai-advisor/engine/matchAnalytics.ts), **History & Replay** ekranını besler. Kayıt her ziyarette kullanıcı tarafından açılır; Team Optimizer açıkken son 80 anlamlı snapshot tarayıcıda saklanır. Hesap kimliği ve oyuncu isimleri çıkarılır; otomatik üçüncü taraf gönderimi yoktur.
+- Her kayıtta snapshot, rakipler, kaynak zamanları, build, pin'ler, ağırlıklar, owned-team girdileri ve ana karar bulunur. Aynı anlamlı girdi/karar tekrarları yazılmaz. Dosya/JSON bozulması veya kota hatası görünür hata verir, kayıt durur ve önceki depolama korunur.
+- Replay aynı saf karar motorunu kullanır; bugünün tahtası ve saati yerine kaydedilmiş girdileri/tazelik durumunu alır. Motor veya oyun verisi sürümü farklıysa **not-comparable** gösterilir.
+- Tek snapshot veya bütün sınırlı geçmiş tekrar oynatılabilir. Aynı girdilerde farklı tavsiye grupları, build değişimi, gözlenen level/altın/can/kopya/yıldız farkları ve bildirilen bitiş dereceleri incelenebilir. Shop değişimi otomatik olarak oyuncunun ücretli roll yaptığının kanıtı sayılmaz.
+- Gerçek maç sonuçlarıyla otomatik öğrenme/kalibrasyon yapılmaz. Kaydedilen tavsiyeler ve bitiş derecesi bir nedensellik veya doğruluk etiketi değildir.
+
+### Doğrulama veya gerçek maç verisi gerektiren sınırlar
 
 | Öncelik | Konu | Önerilen iyileştirme |
 | --- | --- | --- |
-| P0 | Veri güncelliği | İlk koruma mevcut; farklı saat dilimleri ve gerçek GSI yayın sıklığıyla güvenlik sınırını doğrulama |
-| P0 | Ortak karar bağlamı | Ortak kimlik mevcut; optimizer dışındaki her uzman çıktısını da ayrı yapılandırılmış sonuç zarfına taşıma |
-| P0 | Çelişen tavsiyeler | Build geçiş planı ile ekonomi kararını ortak eylem modeline bağlama |
+| P0 | Veri güncelliği | Farklı saat dilimleri ve gerçek GSI yayın sıklığıyla güvenlik sınırını doğrulama |
 | P1 | Build doğruluğu | Kadro, alliance eşikleri, yıldız hedefleri ve kullanılan oyun sürümünü kaynaklarla doğrulama |
-| P1 | Ekonomi modeli | Faiz kaybı, beklenen hasar, sonraki tur geliri, XP zamanlaması ve beklenen yükseltme maliyetini hesaba katma |
+| P1 | Ekonomi modeli | Doğrulanmış faiz/seri/hasar mekaniğiyle şu an UNKNOWN kalan değerleri doldurma |
 | P1 | Güç tahmini | Yetenekler, eşyalar, gerçek yıldız istatistikleri ve Underlord katkısını ortak takım değerlendirmesine katma |
 | P1 | Havuz doğruluğu | Elenen oyuncular, eksik rakip verisi, shop geri dönüş kuralları ve bağımsız slot varsayımını oyun mekanikleriyle doğrulama |
 | P1 | Kopya / slot ayrıntısı | Aynı kahramanın farklı kopyalarını ve bench kapasitesini eylem bazında modelleme |
-| P2 | Eşya ataması | Açgözlü eşleştirmeyi kapasite kısıtlı optimal atama ile karşılaştırma |
-| P2 | Açıklanabilirlik | Her kararda build ID, veri yaşı, değişen girdi ve en güçlü iki nedeni gösterebilme |
-| P2 | Ölçüm | Kayıtlı maç snapshot'larını tekrar oynatarak tavsiye kararlılığı ve sonuç ilişkisini ölçme |
+| P2 | Kalibrasyon | Yeterli ve temsil edici gerçek maç kaydıyla ağırlıkları değerlendirme; sonuç ilişkisini nedensellik saymama |
 
 Özellikle dikkat edilmesi gereken iki varsayım:
 
@@ -318,6 +354,10 @@ Aşağıdakiler kalan geliştirme önerileridir:
 | Takım araması / worker yaşam döngüsü | [useTeamExplorer.ts](frontend/src/features/ai-advisor/utils/useTeamExplorer.ts), [teamExplorer.worker.ts](frontend/src/features/ai-advisor/utils/teamExplorer.worker.ts) |
 | Takım arama puanı | [advisorCalculator.ts](frontend/src/features/ai-advisor/utils/advisorCalculator.ts) |
 | Build sıralaması ve geçiş adımları | [builds.ts](frontend/src/features/ai-advisor/engine/builds.ts) |
+| Tek ana karar, bütçe, alternatifler ve koşullu round planı | [decisionEngine.ts](frontend/src/features/ai-advisor/engine/decisionEngine.ts) |
+| Canlı build keşfi, acquisition, geçiş ve erken oyun | [buildPlanning.ts](frontend/src/features/ai-advisor/engine/buildPlanning.ts) |
+| Güvenli bench yönetimi | [benchManager.ts](frontend/src/features/ai-advisor/engine/benchManager.ts) |
+| Geçmiş, replay ve gözlenen sonuçlar | [matchAnalytics.ts](frontend/src/features/ai-advisor/engine/matchAnalytics.ts), [AdvisorAnalytics.tsx](frontend/src/features/ai-advisor/components/AdvisorAnalytics.tsx) |
 | Ortak stratejik skor ve kahraman değeri | [scoring.ts](frontend/src/features/ai-advisor/engine/scoring.ts), [strategy.ts](frontend/src/features/ai-advisor/engine/strategy.ts) |
 | Roll / level ve 3★ | [economyAdvice.ts](frontend/src/features/ai-advisor/utils/economyAdvice.ts), [threeStarAdvice.ts](frontend/src/features/ai-advisor/utils/threeStarAdvice.ts) |
 | Hedef kopyalar, satın alma / satma | [buildDecisions.ts](frontend/src/features/ai-advisor/utils/buildDecisions.ts), [transitionAdvice.ts](frontend/src/features/ai-advisor/utils/transitionAdvice.ts) |
@@ -345,4 +385,4 @@ Mevcut testler esbuild ile Node için paketlenip `node --test` ile çalıştır�
 - Kapanmış havuz, paylaşılmış carry ve tamamlanmış yıldız hedefi.
 - Benzer puanlı seçeneklerde gereksiz karar değişimi / titreşim.
 
-**Sonraki adım:** Mevcut snapshot koruması üstünde yapılandırılmış aksiyon modeli kurmak; farklı amaçları tek harcama önceliğinde uzlaştırmak. İlk sprint scoring ağırlıklarını değiştirmez ve sonraki phase'leri tamamlanmış saymaz.
+Yeni strateji testleri [advisorStrategy.test.tsx](frontend/tests/advisorStrategy.test.tsx) içinde acquisition/depletion, optimal eşya ataması, keşif, metrik ayrımı, güvenli satış, tek karar, bütçe koruması ve replay'i kapsar. Mevcut stratejik ağırlıklar korunmuştur; tarihsel kaynak doğrulaması ve gerçek maç kalibrasyonu yapılmış gibi gösterilmez.

@@ -39,7 +39,7 @@ export interface BuildEvaluation {
   /** Overall ranking score 0-100 (strategic quality, blended with fit when in a match). */
   score: number;
   strategic: number;
-  /** 0..1 share of the build you already have (core heroes count double), null outside a match. */
+  /** Legacy blended fit: ownership plus availability, not an owned percentage. */
   fit: number | null;
   reach: BuildReach;
   parts: Record<ScorePart, number>;
@@ -157,13 +157,13 @@ export const evaluateBuild = (build: Build, ctx: GameContext, owned: Map<number,
     ...ctx.weights, counter: 0, item: 0, phase: 0,
   });
   const metrics: BuildEvaluation['metrics'] = {
-    quality: metric(quality, 'Composition synergy, alliances and survivability; excludes live ownership, enemies and economy.', !complete),
-    currentFit: metric(inMatch ? Math.round(ownership * 100) : null, 'Core-weighted owned star progress only; no pool contribution.', !complete),
-    accessibility: metric(inMatch && availability !== null ? Math.round(availability * 100) : null,
+    quality: metric(heroes.length ? quality : null, 'Composition synergy, alliances and survivability; excludes live ownership, enemies and economy.', !complete),
+    currentFit: metric(inMatch && heroes.length && !ctx.analysis?.blockingWarnings.length ? Math.round(ownership * 100) : null, 'Core-weighted owned star progress only; no pool contribution.', !complete),
+    accessibility: metric(inMatch && availability !== null && !ctx.analysis?.blockingWarnings.length ? Math.round(availability * 100) : null,
       'Visible remaining pool share for unfinished heroes; present shop offers count as accessible. Not a completion probability.',
       knownPool.length < missingHeroes.length || !complete || !!ctx.analysis?.warnings.length),
     matchup: metric(ctx.enemies.length ? Math.round(counter * 100) : null, 'Heuristic answers to visible enemy threats; not combat simulation.', true),
-    execution: metric(ctx.player && Number.isFinite(ctx.player.gold)
+    execution: metric(ctx.player && complete && heroes.length && !ctx.analysis?.blockingWarnings.length && Number.isFinite(ctx.player.gold)
       ? Math.round(100 * Math.min(1, ctx.player.gold / Math.max(1, purchaseGold))) : null,
       `Minimum remaining purchases: ${purchaseGold}g; excludes rerolls, XP and future income.`, true),
   };

@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useMemo, useState, useCallback, useRef, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { AppLayout, MainContentTemplate } from '@/components/layout';
 import { EmptyState, NoMatchState } from '@/components/shared';
 import { HeroPortrait, SynergyDisplay } from '@/components/ui';
@@ -26,18 +26,21 @@ import { CoachBar } from './components/CoachBar';
 import { OptimizerBuildAdvice } from './components/OptimizerBuildAdvice';
 import { OptimizerFormation } from './components/OptimizerFormation';
 import { OptimizerTargetFormation } from './components/OptimizerTargetFormation';
-import { recommendEconomy } from './utils/economyAdvice';
-import { recommendThreeStars } from './utils/threeStarAdvice';
+import { analyzeDecision } from './engine/decisionEngine';
+import { discoverBuilds, earlyGameAdvice } from './engine/buildPlanning';
+import { apiService } from '@/services/api';
+import { BuildPlanDetails } from './components/BuildPlanDetails';
+import { AdvisorAnalytics, useDecisionJournal } from './components/AdvisorAnalytics';
+import { captureDecision, type DecisionRecord } from './engine/matchAnalytics';
 import { OptimizerDecisionPanel } from './components/OptimizerDecisionPanel';
 import { BuildLevelPlan } from './components/BuildLevelPlan';
 import { getBuildRollPlan } from './utils/buildLevelPlan';
 import { AnalysisStatus } from './components/AnalysisStatus';
 import { compareAnalysisInputs, dataVersion, stampAnalysis } from './engine/advisorContext';
-import { economyConflict, guardEconomyAdvice } from './utils/adviceReliability';
 import type { AdvisorEngine } from './engine/useAdvisorEngine';
 import './components/AdvisorPanels.css';
 
-type AdvisorTab = 'optimizer' | 'builds' | 'mine' | 'enemies' | 'items' | 'positioning' | 'synergy';
+type AdvisorTab = 'optimizer' | 'builds' | 'mine' | 'enemies' | 'items' | 'positioning' | 'synergy' | 'analytics';
 interface OptimizerSettings {
   pins: PinState;
   priorities: StatPriorities;
@@ -54,9 +57,11 @@ const TABS: { id: AdvisorTab; label: string; hint: string }[] = [
   { id: 'items', label: 'Items', hint: 'Best items and holders' },
   { id: 'positioning', label: 'Positioning', hint: 'Recommended formation' },
   { id: 'synergy', label: 'Hero Synergy', hint: 'Best partners for any hero' },
+  { id: 'analytics', label: 'History & Replay', hint: 'Opt-in local decision tracking and regression replay' },
 ];
 
 export const AiAdvisorPage = () => {
+  const journal = useDecisionJournal();
   const [tab, setTab] = useState<AdvisorTab>(() => (localStorage.getItem('aiAdvisor.tab') as AdvisorTab) || 'optimizer');
   const [showWeights, setShowWeights] = useState(false);
   const [targetBuildId, setTargetBuildId] = useState(() => localStorage.getItem('aiAdvisor.targetBuild') ?? '');
@@ -130,6 +135,7 @@ export const AiAdvisorPage = () => {
           </div>
           {syncMessage && <p className="adv-note" role={syncMessage.error ? 'alert' : 'status'}>{syncMessage.text}</p>}
           <AnalysisStatus engine={engine} />
+          {journal.error && <p className="adv-con" role="alert">Decision history: {journal.error}</p>}
           <nav className="adv-tabs" aria-label="AI Advisor sections">
             {TABS.map((t) => (
               <button
@@ -146,17 +152,34 @@ export const AiAdvisorPage = () => {
           {showWeights && tab !== 'optimizer' && <WeightsPanel engine={engine} onClose={() => setShowWeights(false)} />}
           {tab !== 'optimizer' && <CoachBar engine={engine} />}
           {tab === 'optimizer' && <TeamOptimizer engine={engine} targetBuild={targetBuild} targetBuildId={targetBuildId} syncKey={syncKey}
+            recordingEnabled={journal.enabled} onDecisionRecord={journal.record}
             settings={{ pins, priorities, setPinnedHeroes, setPinnedSynergies, setPriorities }} onTargetChange={(id) => {
             setTargetBuildId(id);
             setSyncMessage(null);
             localStorage.setItem('aiAdvisor.targetBuild', id);
           }} />}
-          {tab === 'builds' && <BuildAdvisorPanel engine={engine} />}
+          {tab === 'builds' && <BuildAdvisorPanel engine={engine} onUseBuild={async (build) => {
+            const existing = engine.savedBuilds.find((saved) => saved.id === build.id);
+            if (!existing || dataVersion(existing) !== dataVersion(build)) {
+              await apiService.saveBuild(build);
+              const refreshed = await engine.refreshBuilds(true);
+              const saved = refreshed.find((candidate) => candidate.id === build.id);
+              if (!saved) throw new Error('Saved plan could not be loaded. Please retry Sync.');
+              if (build.metadata && (!saved.metadata || saved.metadata.gameVersion !== build.metadata.gameVersion ||
+                saved.metadata.gameMode !== build.metadata.gameMode || saved.metadata.verified !== build.metadata.verified)) {
+                throw new Error('Server did not retain plan metadata. Restart the backend with the updated code, then retry.');
+              }
+            }
+            setTargetBuildId(build.id);
+            localStorage.setItem('aiAdvisor.targetBuild', build.id);
+            selectTab('optimizer');
+          }} />}
           {tab === 'mine' && <MyBuildPanel engine={engine} />}
           {tab === 'enemies' && <EnemyPanel engine={engine} />}
           {tab === 'items' && <ItemAdvisorPanel engine={engine} targetBuild={targetBuild} />}
           {tab === 'positioning' && <PositioningPanel engine={engine} />}
           {tab === 'synergy' && <SynergyPanel engine={engine} />}
+          {tab === 'analytics' && <AdvisorAnalytics engine={engine} journal={journal} />}
         </div>
       </MainContentTemplate>
     </AppLayout>
@@ -164,13 +187,15 @@ export const AiAdvisorPage = () => {
 };
 
 /** The original simulated-annealing team optimizer. */
-const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, onTargetChange }: {
+const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, onTargetChange, recordingEnabled, onDecisionRecord }: {
   engine: AdvisorEngine;
   targetBuild: import('@/types').Build | null;
   targetBuildId: string;
   syncKey: number;
   settings: OptimizerSettings;
   onTargetChange: (id: string) => void;
+  recordingEnabled: boolean;
+  onDecisionRecord: (entry: DecisionRecord) => void;
 }) => {
   const { match: currentMatch, round: currentRound, players, privatePlayer, metadata } = engine.live;
   const { heroesData, heroesDataLoading, heroesDataError, retryHeroesData, poolCounts } = engine;
@@ -200,25 +225,21 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
     players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities, 10, targetBuild, false, syncKey, metadata
   );
   const recommendation = endRec; // backward compat for synergies panel
-  const threeStarAnalysis = useMemo(() => stampAnalysis(
-    engine.me && privatePlayer && heroesData && endRec
-      ? recommendThreeStars(engine.me, privatePlayer, engine.ctx.profiles, heroesData, poolCounts, endRec, ownedRec, targetBuild)
-      : [], metadata
-  ), [engine.me, engine.ctx.profiles, privatePlayer, heroesData, poolCounts, endRec, ownedRec, targetBuild, metadata]);
-  const threeStarAdvice = metadata.blockingWarnings.length ? [] : threeStarAnalysis.value;
-  const economyAnalysis = useMemo(() => stampAnalysis(
-    engine.me && privatePlayer && heroesData && endRec
-      ? recommendEconomy(engine.me, privatePlayer, players, engine.ctx.profiles, heroesData, poolCounts, endRec, ownedRec, targetBuild, threeStarAdvice)
-      : null, metadata
-  ), [engine.me, engine.ctx.profiles, privatePlayer, players, heroesData, poolCounts, endRec, ownedRec, targetBuild, threeStarAdvice, metadata]);
-  const currentEconomyAnalysis = useMemo(() => stampAnalysis(
-    engine.me && privatePlayer && heroesData && ownedRec
-      ? recommendEconomy(engine.me, privatePlayer, players, engine.ctx.profiles, heroesData, poolCounts, ownedRec, ownedRec, null)
-      : null, metadata
-  ), [engine.me, privatePlayer, heroesData, ownedRec, players, engine.ctx.profiles, poolCounts, metadata]);
-  const currentEconomy = guardEconomyAdvice(currentEconomyAnalysis, metadata);
-  const economyAdvice = guardEconomyAdvice(economyAnalysis, metadata);
-  const conflict = targetBuild ? economyConflict(currentEconomy, economyAdvice) : null;
+  const decision = useMemo(() => heroesData ? analyzeDecision({
+    ctx: engine.liveCtx, data: heroesData, build: targetBuild,
+    currentTeamIds: ownedRec?.members.map((member) => member.unitId),
+    pins: pinnedHeroes, abilityFacts: engine.abilityFacts,
+  }) : null, [heroesData, engine.liveCtx, targetBuild, ownedRec, pinnedHeroes, engine.abilityFacts]);
+  useEffect(() => {
+    if (!recordingEnabled || !decision) return;
+    const entry = captureDecision(decision, engine.liveCtx, targetBuild, currentRound, pinnedHeroes);
+    if (entry) onDecisionRecord(entry);
+  }, [recordingEnabled, decision, engine.liveCtx, targetBuild, currentRound, pinnedHeroes, onDecisionRecord]);
+  const threeStarAdvice = decision?.threeStars ?? [];
+  const currentEconomy = decision?.current ?? null;
+  const economyAdvice = decision?.build ?? currentEconomy;
+  const early = useMemo(() => earlyGameAdvice(engine.liveCtx,
+    ownedRec?.members ?? [], discoverBuilds(engine.liveCtx)), [engine.liveCtx, ownedRec]);
   const buildRollAnalysis = useMemo(() => stampAnalysis(
     targetBuild && engine.me && privatePlayer && heroesData
       ? getBuildRollPlan(targetBuild, engine.me, privatePlayer, engine.ctx.profiles, heroesData, poolCounts)
@@ -229,10 +250,10 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
     'Board + shop search': nowRec?.analysis,
     'Owned board search': ownedRec?.analysis,
     'Target search': endRec?.analysis,
-    'Current economy': currentEconomyAnalysis.value ? currentEconomyAnalysis.metadata : undefined,
-    '3-star analysis': endRec && engine.me ? threeStarAnalysis.metadata : undefined,
+    'Current economy': decision?.metadata,
+    '3-star analysis': decision?.metadata,
     ...(targetBuild ? {
-      'Build economy': economyAnalysis.value ? economyAnalysis.metadata : undefined,
+      'Build economy': decision?.metadata,
       'Build roll plan': buildRollAnalysis.value ? buildRollAnalysis.metadata : undefined,
     } : {}),
   });
@@ -405,8 +426,11 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
 
                 {/* Shop and Sell Recommendations */}
                 {targetBuild && engine.me && privatePlayer && !metadata.blockingWarnings.length &&
-                  <OptimizerBuildAdvice build={targetBuild} engine={engine} player={engine.me} privatePlayer={privatePlayer} now={nowRec} />}
-                {!targetBuild && !metadata.blockingWarnings.length && (() => {
+                  <details className="ai-advisor-page__advice-details"><summary>Build options · not additional spending instructions</summary>
+                    <OptimizerBuildAdvice build={targetBuild} engine={engine} player={engine.me} privatePlayer={privatePlayer} now={nowRec} bench={decision?.bench} />
+                  </details>}
+                {!targetBuild && !metadata.blockingWarnings.length && <details className="ai-advisor-page__advice-details">
+                  <summary>Shop &amp; bench candidates · follow the main action first</summary>{(() => {
                   if (!players || !privatePlayer || !heroesData?.heroes) return null;
                   const me = players.find(p => p.player_slot === privatePlayer.player_slot);
                   if (!me?.units) return null;
@@ -478,7 +502,9 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                   const hasApprovedNowBuy = Array.from(approvedShopBuys.values()).some(s => s.isNow);
                   const hasApprovedEndBuy = Array.from(approvedShopBuys.values()).some(s => s.isEnd && !s.isNow);
 
+                  const safeSales = new Set(decision?.bench.filter((entry) => entry.status === 'sell').map((entry) => entry.unit.entindex));
                   const toSell = me.units.filter(u => {
+                    if (!safeSales.has(u.entindex)) return false;
                     const hd = Object.values(heroesData.heroes).find(h => h.id === u.unit_id);
                     if (!hd || !hd.keywords?.length || hd.id >= 1000) return false;
                     // Never recommend selling a unit we're also recommending to buy!
@@ -568,10 +594,11 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                       )}
                     </>
                   );
-                })()}
+                })()}</details>}
 
                 {/* NOW Team — Actions Only (diff between current board and recommendation) */}
-                {nowRec && !metadata.blockingWarnings.length && (() => {
+                {nowRec && !metadata.blockingWarnings.length && <details className="ai-advisor-page__advice-details">
+                  <summary>Board/shop alternatives · not the main action</summary>{(() => {
                   const me = players?.find(p => p.player_slot === privatePlayer?.player_slot);
                   // Current board units with rank info (position.y >= 0 = on board)
                   const currentBoardUnits = new Map<number, number>(); // unit_id → rank
@@ -594,7 +621,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                     <>
                       <h2 className="ai-advisor-page__section-title">⚡ Now Team ({boardUnitLimit} slots)</h2>
                       {isOptimal ? (
-                        <div className="ai-advisor-page__team-optimal">✓ Board optimal</div>
+                        <div className="ai-advisor-page__team-optimal">✓ Current board matches this candidate</div>
                       ) : (
                         <div className="ai-advisor-page__team-grid">
                           {/* Units to REMOVE from board */}
@@ -610,7 +637,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                                   <span className="ai-advisor-page__team-card-name">{heroName}</span>
                                   <div className="ai-advisor-page__team-card-tags">
                                     <span className="ai-advisor-page__team-card-tier" style={{ color: tc[tier] }}>★{tier}</span>
-                                    <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--remove">✕ REMOVE</span>
+                                    <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--remove">REPLACEMENT OPTION</span>
                                   </div>
                                 </div>
                               </div>
@@ -623,7 +650,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                             const actionBadge = m.isOwned
                               ? { label: '↑ DEPLOY', cls: 'ai-advisor-page__team-card-badge--bench' }
                               : m.isInShop
-                                ? { label: '🛒 BUY', cls: 'ai-advisor-page__team-card-badge--buy' }
+                                ? { label: 'BUY OPTION', cls: 'ai-advisor-page__team-card-badge--buy' }
                                 : { label: '+ ADD', cls: 'ai-advisor-page__team-card-badge--bench' };
                             return (
                               <div key={m.unitId} className={`ai-advisor-page__team-card ${starClass} ${!m.isOwned && m.isInShop ? 'ai-advisor-page__team-card--shop' : ''}`}>
@@ -642,7 +669,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                       )}
                     </>
                   );
-                })()}
+                })()}</details>}
 
                 <h2 className="ai-advisor-page__section-title">🏆 {targetBuild ? `Target Build (${recommendation.members.length})` : 'End-Game Team (10)'}</h2>
                 <div className="ai-advisor-page__team-grid">
@@ -749,12 +776,21 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
 
               {/* RIGHT: Optimal Level */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--right">
-                <OptimizerDecisionPanel economy={targetBuild ? economyAdvice : currentEconomy} currentEconomy={currentEconomy}
-                  conflict={conflict} moduleInputs={moduleInputs} threeStars={threeStarAdvice}
+                <OptimizerDecisionPanel decision={decision} economy={targetBuild ? economyAdvice : currentEconomy} currentEconomy={currentEconomy}
+                  moduleInputs={moduleInputs} threeStars={threeStarAdvice}
                   dataPaused={metadata.blockingWarnings.length > 0}
                   heroesData={heroesData} inCombat={currentRound?.round_phase === 'combat'}
                   buildName={targetBuild?.name} hasOwnedData={!metadata.blockingWarnings.length && !!engine.me && Array.isArray(engine.me.units)} />
-                {targetBuild && <BuildLevelPlan build={targetBuild} profiles={engine.ctx.profiles} currentLevel={engine.me?.level} />}
+                {early && !metadata.blockingWarnings.length && <details className="ai-advisor-page__section">
+                  <summary>Early game plan</summary>
+                  <p className="adv-note">{early.note}</p>
+                  <p className="adv-muted">Owned board estimate: {early.strongestOwned.map((hero) => hero.name).join(', ') || 'Calculating…'}</p>
+                  <p className="adv-muted">Temporary alliance: {early.temporaryAlliance?.name ?? 'Unknown'}.
+                    {' '}Close upgrades: {early.upgrades.map((hero) => hero.name).join(', ') || 'None'}.</p>
+                  <p className="adv-note">Possible directions: {early.directions.map((build) => build.name).join(' / ') || 'Wait for more heroes'}</p>
+                </details>}
+                {targetBuild && <><BuildLevelPlan build={targetBuild} profiles={engine.ctx.profiles} currentLevel={engine.me?.level} />
+                  <BuildPlanDetails build={targetBuild} engine={engine} /></>}
                 <h2 className="ai-advisor-page__section-title">Optimal Roll Level</h2>
                 {targetBuild && buildRollPlan && <>
                   <p className="adv-note">{buildRollPlan.needed.length

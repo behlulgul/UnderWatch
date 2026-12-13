@@ -32,14 +32,14 @@ test('shows the decision reason and keeps data limitations in closed details', (
   />);
   assert.match(html, /An upgrade is close\./);
   assert.match(html, /For the next preparation phase/);
-  assert.match(html, /<details class="ai-advisor-page__advice-details"><summary>Details · 1 data note<\/summary>/);
+  assert.match(html, /<details class="ai-advisor-page__advice-details"><summary>Why\?<\/summary>/);
   assert.match(html, /Opponent data is unavailable\./);
 });
 
 test('identifies the selected build and distinguishes an empty roster from missing data', () => {
   const html = renderToStaticMarkup(<OptimizerDecisionPanel economy={null} threeStars={[]}
     heroesData={null} inCombat={false} buildName="Knights" hasOwnedData />);
-  assert.match(html, /For Knights/);
+  assert.match(html, /Build plan · Knights/);
   assert.match(html, /No selected build heroes owned yet/);
   const waiting = renderToStaticMarkup(<OptimizerDecisionPanel economy={null} threeStars={[]}
     heroesData={null} inCombat={false} buildName="Knights" />);

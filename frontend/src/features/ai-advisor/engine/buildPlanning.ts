@@ -22,6 +22,12 @@ export function ownedCopies(player: PlayerState | undefined) {
   return copies;
 }
 
+export function estimateLevelCost(player: PlayerState): number | null {
+  return player.level < 10 && Number.isFinite(player.xp) && player.xp >= 0 &&
+    Number.isFinite(player.next_level_xp) && player.next_level_xp > player.xp
+    ? Math.ceil((player.next_level_xp - player.xp) / 5) * 5 : null;
+}
+
 export function estimateAcquisition(
   id: number, needed: number, level: number, privatePlayer: PrivatePlayerState,
   pool: Map<number, PoolCount>, data: HeroesData,
@@ -31,6 +37,7 @@ export function estimateAcquisition(
       !Number.isInteger(level) || level < 1 || level > 10 || !pool.has(id)) return null;
   const offered = privatePlayer.shop_units.filter((unit) => unit.unit_id === id).length;
   const future = Math.max(0, needed - offered);
+  if (future > 0 && privatePlayer.reroll_cost === 0) return null;
   const remaining = getPoolCountsExcludingShop(pool, privatePlayer.shop_units);
   if ((remaining.get(id)?.remaining ?? 0) < future) return null;
   let gold = 0;
@@ -98,7 +105,9 @@ export function planBuildTransition(build: Build, ctx: GameContext, data: Heroes
 /** Bounded greedy search, seeded by different available alliances; never a certified meta build. */
 export function discoverBuilds(ctx: GameContext, limit = 3): Build[] {
   if (!ctx.player || !ctx.profiles.size || ctx.analysis?.blockingWarnings.length) return [];
-  const owned = new Map((ctx.player.units ?? []).map((unit) => [unit.unit_id, unit.rank]));
+  const owned = new Map<number, number>();
+  for (const unit of ctx.player.units ?? []) owned.set(unit.unit_id, Math.max(owned.get(unit.unit_id) ?? 0, unit.rank));
+  const copies = ownedCopies(ctx.player);
   const board = (ctx.player.units ?? []).filter((unit) => unit.position.y >= 0).map((unit) => unit.unit_id);
   const available = ctx.allProfiles.filter((hero) => hero.cost > 0 && hero.tier >= 1 && hero.tier <= 5 &&
     (owned.has(hero.id) || ctx.shopUnitIds.has(hero.id) || (ctx.poolCounts.get(hero.id)?.remaining ?? 0) > 0));
@@ -129,6 +138,9 @@ export function discoverBuilds(ctx: GameContext, limit = 3): Build[] {
     if (!alliances.length) continue;
     const core = [...ids].sort((a, b) =>
       unitPower(ctx.profiles.get(b)!, owned.get(b) ?? 2) - unitPower(ctx.profiles.get(a)!, owned.get(a) ?? 2)).slice(0, 2);
+    const investment = ctx.player.health >= 50 && ctx.player.gold >= 30 ? core.find((id) =>
+      ctx.profiles.get(id)!.cost <= 2 && (copies.get(id) ?? 0) >= 5 && (copies.get(id) ?? 0) < 9 &&
+      (ctx.poolCounts.get(id)?.remaining ?? 0) >= 9 - (copies.get(id) ?? 0)) : undefined;
     const formation = recommendFormation(analyzeTeam(ids.map((unitId) => ({ unitId, rank: owned.get(unitId) ?? 2 })), ctx.profiles).units);
     const date = new Date(ctx.analysis?.capturedAt ?? 0).toISOString();
     candidates.push({
@@ -136,7 +148,7 @@ export function discoverBuilds(ctx: GameContext, limit = 3): Build[] {
       description: 'Generated from visible ownership, shop, pool, items and opponent threats. Heuristic candidate, not a historically verified meta build.',
       createdAt: date, updatedAt: date,
       units: formation.placements.map((placement) => ({
-        unit_id: placement.unitId, rank: Math.max(2, owned.get(placement.unitId) ?? 1), core: core.includes(placement.unitId),
+        unit_id: placement.unitId, rank: investment === placement.unitId ? 3 : Math.max(2, owned.get(placement.unitId) ?? 1), core: core.includes(placement.unitId),
         position: { x: placement.x, y: placement.y },
         buyAtLevel: Array.from({ length: 10 }, (_, i) => i + 1).find((level) => tierOdds(level, ctx.profiles.get(placement.unitId)!.tier) > 0),
         rollPriority: core.includes(placement.unitId) ? 1 : 3,

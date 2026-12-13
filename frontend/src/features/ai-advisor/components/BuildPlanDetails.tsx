@@ -8,6 +8,7 @@ export function BuildPlanDetails({ build, engine }: { build: Build; engine: Advi
   const plan = useMemo(() => engine.heroesData ? planBuildTransition(build, engine.liveCtx, engine.heroesData) : null,
     [build, engine.liveCtx, engine.heroesData]);
   if (!plan) return null;
+  if (engine.liveCtx.analysis?.blockingWarnings.length) return <p className="adv-note">Live acquisition and transition paused until valid data arrives. The level guide is not a spending instruction.</p>;
   return (
     <details className="ai-advisor-page__advice-details">
       <summary>Acquisition &amp; transition plan</summary>

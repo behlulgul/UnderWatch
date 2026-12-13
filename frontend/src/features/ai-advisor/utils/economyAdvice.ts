@@ -5,6 +5,7 @@ import { unitPower, type HeroProfile } from '../engine/profiles';
 import type { FullTeamRecommendation } from './advisorCalculator';
 import { buildTargetCopies } from './buildDecisions';
 import { recommendThreeStars, type ThreeStarAdvice } from './threeStarAdvice';
+import { estimateLevelCost } from '../engine/buildPlanning';
 
 export interface EconomyAdvice {
   action: 'roll' | 'level' | 'save' | 'buy' | 'deploy' | 'wait';
@@ -17,6 +18,7 @@ export interface EconomyAdvice {
   reserveGold?: number;
   targetIds?: number[];
   targetLevel?: number;
+  urgent?: boolean;
 }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -127,15 +129,15 @@ export function recommendEconomy(
   if (offeredTarget) {
     reasons.push(build ? `Buy ${targetNames([offeredTarget.unit_id])} for ${build.name} before rerolling.` :
       'An affordable target hero is in the current shop; consider buying it before rerolling.');
-    return { action: 'buy', headline: 'BUY TARGET FIRST', reasons, limitations, unitId: offeredTarget.unit_id, goldCost: offeredTarget.gold_cost };
+    return { action: 'buy', headline: 'BUY TARGET FIRST', reasons, limitations, urgent, unitId: offeredTarget.unit_id, goldCost: offeredTarget.gold_cost };
   }
   if (targetsInShop.some((unit) => !isNumber(unit.gold_cost) || unit.gold_cost < 0)) {
     reasons.push('A target hero is in the shop, but its cost is unavailable. Check it before spending or rerolling.');
-    return { action: 'wait', headline: 'CHECK THE SHOP', reasons, limitations };
+    return { action: 'wait', headline: 'CHECK THE SHOP', reasons, limitations, urgent };
   }
   if (benchFull && targetsInShop.some((unit) => isNumber(unit.gold_cost) && unit.gold_cost <= player.gold)) {
     reasons.push('A target hero is in the shop but the bench is full; make room before buying or rerolling.');
-    return { action: 'wait', headline: 'BENCH FULL', reasons, limitations };
+    return { action: 'wait', headline: 'BENCH FULL', reasons, limitations, urgent };
   }
 
   const nextPool = getPoolCountsExcludingShop(pool, shop);
@@ -167,16 +169,14 @@ export function recommendEconomy(
   const extraUnit = owned.some((unit) => !boardIds.has(unit.entindex) && unit.position?.y < 0);
   const boardLimitKnown = isNumber(player.board_unit_limit) && player.board_unit_limit > 0;
   if (!boardLimitKnown) limitations.push('Board unit limit is unavailable.');
-  const xpKnown = isNumber(player.xp) && isNumber(player.next_level_xp) && player.xp >= 0 &&
-    player.next_level_xp > 0 && player.xp < player.next_level_xp;
-  const levelCost = player.level < 10 && xpKnown ? Math.ceil((player.next_level_xp - player.xp) / 5) * 5 : null;
+  const levelCost = estimateLevelCost(player);
   if (levelCost !== null) reasons.push(`${player.next_level_xp - player.xp} XP to level ${player.level + 1} (approximately ${levelCost}g).`);
   else if (player.level < 10) limitations.push('XP progress is unavailable; leveling cost cannot be estimated.');
   if (extraUnit) reasons.push('An owned reserve hero can use an extra board slot.');
   if (extraUnit && boardLimitKnown && board.length < player.board_unit_limit) {
     reasons.push('Your board already has an empty slot; deploy a reserve hero before spending on XP.');
     const reserveUnit = owned.find((unit) => unit.position?.y < 0);
-    return { action: 'deploy', headline: 'DEPLOY FIRST', reasons, limitations, unitId: reserveUnit?.unit_id, entindex: reserveUnit?.entindex, goldCost: 0 };
+    return { action: 'deploy', headline: 'DEPLOY FIRST', reasons, limitations, urgent, unitId: reserveUnit?.unit_id, entindex: reserveUnit?.entindex, goldCost: 0 };
   }
 
   const canLevel = levelCost !== null && player.gold >= levelCost;
@@ -192,23 +192,23 @@ export function recommendEconomy(
   if (rerollCost === 0 && canRoll) {
     reasons.push(build ? `Free roll: look for ${targetNames(purchasableTargets)}.` :
       'The next reroll is free and at least one needed target can appear.');
-    return { action: 'roll', headline: 'USE FREE ROLL', reasons, limitations, goldCost: 0, targetIds: purchasableTargets, reserveGold: reserve };
+    return { action: 'roll', headline: 'USE FREE ROLL', reasons, limitations, urgent, goldCost: 0, targetIds: purchasableTargets, reserveGold: reserve };
   }
   if (purchasableNear.length && canSpendOnRoll && (urgent || behind || losing || rerollCost === 0 || !canSpendOnLevel)) {
     reasons.push(build ? `Roll for ${targetNames(purchasableNear)}; ${urgent ? 'your health is low' : 'an upgrade is one copy away'}.` :
       urgent ? 'Low health makes an immediate upgrade more valuable than saving.' : 'An immediate upgrade can strengthen the board without waiting for a level.');
-    return { action: 'roll', headline: 'ROLL FOR UPGRADES', reasons, limitations, goldCost: rerollCost, reserveGold: reserve, targetIds: purchasableNear };
+    return { action: 'roll', headline: 'ROLL FOR UPGRADES', reasons, limitations, urgent, goldCost: rerollCost, reserveGold: reserve, targetIds: purchasableNear };
   }
   const levelAddsUnit = extraUnit && boardLimitKnown && board.length >= player.board_unit_limit;
   if (canSpendOnLevel && (levelAddsUnit || nextLevelImprovesOdds)) {
     reasons.push(levelAddsUnit ? 'Leveling now allows another owned hero onto the board.' :
       build ? `The next level improves shop odds for ${build.name}.` : 'The next level improves target shop odds.');
-    return { action: 'level', headline: 'LEVEL UP', reasons, limitations, goldCost: levelCost ?? undefined, reserveGold: reserve, targetLevel: player.level + 1 };
+    return { action: 'level', headline: 'LEVEL UP', reasons, limitations, urgent, goldCost: levelCost ?? undefined, reserveGold: reserve, targetLevel: player.level + 1 };
   }
   if (purchasableNear.length && canSpendOnRoll) {
     reasons.push(build ? `Roll for ${targetNames(purchasableNear)}; an upgrade is one copy away.` :
       'Available upgrades make rolling useful at the current level.');
-    return { action: 'roll', headline: 'ROLL FOR UPGRADES', reasons, limitations, goldCost: rerollCost, reserveGold: reserve, targetIds: purchasableNear };
+    return { action: 'roll', headline: 'ROLL FOR UPGRADES', reasons, limitations, urgent, goldCost: rerollCost, reserveGold: reserve, targetIds: purchasableNear };
   }
   if (urgent && canLevel && levelCost !== null && !levelAddsUnit && !nextLevelImprovesOdds) {
     reasons.push('Leveling has no visible immediate board or shop benefit; save until a useful purchase appears.');
@@ -217,5 +217,5 @@ export function recommendEconomy(
   } else {
     reasons.push(`Save gold${reserve ? `; use ${reserve}g as a cautious reserve` : ''} until ${build ? 'a build upgrade' : 'an upgrade'} or useful level-up is available.`);
   }
-  return { action: 'save', headline: 'SAVE GOLD', reasons, limitations, goldCost: 0, reserveGold: reserve };
+  return { action: 'save', headline: 'SAVE GOLD', reasons, limitations, urgent, goldCost: 0, reserveGold: reserve };
 }

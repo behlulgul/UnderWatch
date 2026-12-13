@@ -11,13 +11,15 @@ import type { FullTeamRecommendation } from '../utils/advisorCalculator';
 import { scoreBuildDecisions } from '../utils/buildDecisions';
 import { recommendTransitions } from '../utils/transitionAdvice';
 import { Card, HeroIcon, ScorePill } from './common';
+import { manageBench } from '../engine/benchManager';
 
-export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now }: {
+export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now, bench }: {
   build: Build;
   engine: AdvisorEngine;
   player: PlayerState;
   privatePlayer: PrivatePlayerState;
   now: FullTeamRecommendation | null;
+  bench?: ReturnType<typeof manageBench>;
 }) => {
   const { ctx, heroesData, allItems, abilityFacts, itemWeights, liveItemChoices } = engine;
   const { itemsLocalization } = useItemsLocalization();
@@ -47,7 +49,9 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
   const offers = useMemo(() => analyzeItemChoices(liveItemChoices, owned, itemContext), [liveItemChoices, owned, itemContext]);
   const placement = useMemo(() => assignItems(owned.map(o => o.item), boardHeroes, itemContext), [owned, boardHeroes, itemContext]);
   const benchFull = units.filter(u => u.position.y < 0).length >= 8;
-  const canSell = decisions.sells.some(s => s.score >= 85);
+  const safeSales = new Set((bench ?? manageBench(player, build, ctx.profiles))
+    .filter((entry) => entry.status === 'sell').map((entry) => entry.unit.entindex));
+  const canSell = safeSales.size > 0;
 
   return (
     <div className="adv-stack">
@@ -78,7 +82,7 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
               <HeroPortrait unitId={unit.unit_id} rank={0} heroesData={heroesData} />
               <span className="ai-advisor-page__shop-card-name">{getHeroNameById(unit.unit_id, heroesData)}</span>
               <ScorePill value={score} title={`Buy priority: ${reason}`} />
-              <span>{score >= 80 ? (blocked || unaffordable ? 'WAIT' : 'BUY') : score > 0 ? 'SITUATIONAL' : 'SKIP'}</span>
+              <span>{score >= 80 ? (blocked || unaffordable ? 'WAIT' : 'BUY CANDIDATE') : score > 0 ? 'SITUATIONAL' : 'SKIP'}</span>
               <span className="adv-muted">{reason}</span>
               {blocked && <span className="adv-muted">{canSell ? 'Free a slot first' : 'Bench full; no safe sale'}</span>}
               {unaffordable && <span className="adv-muted">Not enough gold</span>}
@@ -92,7 +96,7 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
               <HeroPortrait unitId={unit.unit_id} rank={unit.rank} heroesData={heroesData} />
               <span className="ai-advisor-page__shop-card-name">{getHeroNameById(unit.unit_id, heroesData)}</span>
               <ScorePill value={score} title={`Sell priority: ${reason}`} />
-              <span>{score >= 85 ? 'SELL' : score >= 60 ? 'REPLACE LATER' : 'KEEP'}</span>
+              <span>{score >= 85 && safeSales.has(unit.entindex) ? 'SALE CANDIDATE' : 'KEEP'}</span>
               <span className="adv-muted">{reason}</span>
             </div>
           )}

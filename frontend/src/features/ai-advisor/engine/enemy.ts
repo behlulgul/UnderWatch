@@ -1,5 +1,5 @@
 import type { GameItem } from './items';
-import type { HeroProfile } from './profiles';
+import { unitPower, type HeroProfile } from './profiles';
 import { phaseFit, type EnemyInfo, type GameContext } from './scoring';
 import { counterScore, type CounterMatch, type ItemStatCategory, type ThreatUnit } from './team';
 import { MAX_ADVICE_AGE_MS } from './advisorContext';
@@ -63,10 +63,13 @@ export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext, builds: Build[]
     build, overlap: new Set(build.units.filter((unit) => ids.has(unit.unit_id)).map((unit) => unit.unit_id)).size,
   })).sort((x, y) => y.overlap - x.overlap)[0];
   const own = (ctx.player?.units ?? []).filter((unit) => unit.position.y >= 0)
-    .flatMap((unit) => { const hero = ctx.profiles.get(unit.unit_id); return hero ? [hero] : []; });
+    .flatMap((unit) => { const hero = ctx.profiles.get(unit.unit_id); return hero ? [{ hero, rank: unit.rank }] : []; });
+  const ownPower = own.reduce((sum, unit) => sum + unitPower(unit.hero, unit.rank), 0);
+  const enemyPower = a.units.reduce((sum, unit) => sum + unit.power, 0);
+  const relativePower = enemyPower / Math.max(1, ownPower + enemyPower);
   const capturedAt = ctx.analysis?.generatedAt ?? Date.now();
   const stamp = enemy.timestamp ? Date.parse(enemy.timestamp) : Number.NaN;
-  const dataStatus = !a.units.length ? 'unknown' : !Number.isFinite(stamp) || capturedAt - stamp > MAX_ADVICE_AGE_MS ? 'partial' : 'known';
+  const dataStatus = !a.units.length ? 'unknown' : !Number.isFinite(stamp) || capturedAt - stamp > MAX_ADVICE_AGE_MS || stamp - capturedAt > 5_000 ? 'partial' : 'known';
 
   return {
     enemy,
@@ -75,7 +78,8 @@ export const analyzeEnemy = (enemy: EnemyInfo, ctx: GameContext, builds: Build[]
     counters,
     items,
     positioning,
-    danger: own.length && dataStatus === 'known' ? Math.round(100 * (1 - own.reduce((sum, hero) => sum + counterScore(hero, a).score, 0) / own.length)) : null,
+    danger: own.length && dataStatus === 'known' ? Math.round(100 * (0.6 * relativePower +
+      0.4 * (1 - own.reduce((sum, unit) => sum + counterScore(unit.hero, a).score, 0) / own.length))) : null,
     matchedBuild: matched && matched.overlap >= 2 ? `${matched.build.name} (${matched.overlap} visible heroes overlap; estimate)` : null,
     contested,
     observedItems: enemy.heldItems ?? [],

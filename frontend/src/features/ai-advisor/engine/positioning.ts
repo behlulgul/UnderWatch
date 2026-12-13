@@ -176,10 +176,10 @@ const assign = (current: BoardUnit[], placements: Placement[]) => {
 };
 
 /** Turn a recommended formation into drag-and-drop steps from the current board. */
-export const planMoves = (current: BoardUnit[], formation: Formation): MovePlan => {
+export const planMoves = (current: BoardUnit[], formation: Formation, orientation: 'auto' | 'normal' | 'mirrored' = 'auto'): MovePlan => {
   const normal = assign(current, formation.placements);
   const flipped = assign(current, mirror(formation.placements));
-  const mirrored = flipped.cost < normal.cost;
+  const mirrored = orientation === 'mirrored' || (orientation === 'auto' && flipped.cost < normal.cost);
   const { targets } = mirrored ? flipped : normal;
 
   // Simulate the moves: dropping onto an occupied cell swaps the two units, like in the game.

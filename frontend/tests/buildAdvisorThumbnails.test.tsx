@@ -30,6 +30,7 @@ test('build list shows portraits for the heroes in each saved build', () => {
       shopUnitIds: new Set(), ownedItems: [], items: [], level: 0, weights: DEFAULT_WEIGHTS,
     },
   } as unknown as AdvisorEngine;
+  engine.liveCtx = engine.ctx;
   const html = renderToStaticMarkup(<MemoryRouter><BuildAdvisorPanel engine={engine} /></MemoryRouter>);
   const list = /<ul class="adv-rank">([\s\S]*?)<\/ul>/.exec(html)?.[1];
   assert.ok(list);

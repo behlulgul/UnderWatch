@@ -567,7 +567,30 @@
 }
 
 .adv-target-formation .adv-board {
-  max-width: 324px;
+  max-width: 440px;
+}
+
+.adv-target-formation .adv-board__row {
+  grid-template-columns: 40px repeat(8, minmax(0, 1fr));
+}
+
+.adv-target-formation .adv-board__cell {
+  min-width: 0;
+}
+
+.adv-target-formation .adv-board__cell .adv-hero {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.adv-target-formation .adv-board__cell .adv-hero__img {
+  width: min(34px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.adv-target-formation .adv-board__cell .adv-hero__stars {
+  line-height: 1;
 }
 
 .adv-optimizer-formation .adv-board {

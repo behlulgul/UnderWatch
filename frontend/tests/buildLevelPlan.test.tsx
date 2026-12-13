@@ -98,3 +98,16 @@ test('import preserves level strategy and per-hero fields, while warning about i
   assert.ok(preview.warnings.some((warning) => warning.includes('buyAtLevel')));
   assert.ok(preview.warnings.some((warning) => warning.includes('level6')));
 });
+
+test('import preserves era and source but cannot self-certify verified metadata', () => {
+  const result = parseBuildImport(JSON.stringify({
+    name: 'Untrusted source', heroes: [{ hero: 'Tusk', stars: 2 }],
+    metadata: { gameMode: 'Standard', gameVersion: '2020-09', source: 'Example guide', verified: true },
+  }), data, () => 'metadata-id');
+  assert.deepEqual(result.errors, []);
+  const preview = result.builds[0]!;
+  assert.equal(preview.build.metadata?.gameVersion, '2020-09');
+  assert.equal(preview.build.metadata?.source, 'Example guide');
+  assert.equal(preview.build.metadata?.verified, false);
+  assert.ok(preview.warnings.some((warning) => /verif/i.test(warning)));
+});

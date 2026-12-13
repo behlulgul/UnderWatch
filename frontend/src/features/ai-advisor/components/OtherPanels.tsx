@@ -15,6 +15,7 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
   const { ctx, team, heroesData } = engine;
   const [against, setAgainst] = useState<string>('all');
   const [optimizing, setOptimizing] = useState(false);
+  const [orientation, setOrientation] = useState<'auto' | 'normal' | 'mirrored'>('auto');
   const enemies = against === 'all' ? ctx.enemies : ctx.enemies.filter((e) => e.name === against);
   const formation = useMemo(() => {
     // Only units on the board are positioned; the formation must not depend on their current cells.
@@ -31,7 +32,7 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
     () => (team.underlordUnit ? [...team.boardUnits, team.underlordUnit] : team.boardUnits),
     [team]
   );
-  const plan = useMemo(() => planMoves(boardUnits, formation), [boardUnits, formation]);
+  const plan = useMemo(() => planMoves(boardUnits, formation, orientation), [boardUnits, formation, orientation]);
 
   const roleOfKey = new Map(plan.targets.map((t) => [t.key, t.role]));
   const currentPlacements: Placement[] = boardUnits.map((u) => ({
@@ -78,6 +79,16 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
             <Move size={14} /> {optimizing ? 'Close Position Optimizer' : 'Position Optimizer'}
           </button>
         )}
+        {optimizing && <label className="adv-source">Formation side:
+          <select value={orientation} onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'auto' || value === 'normal' || value === 'mirrored') setOrientation(value);
+          }}>
+            <option value="auto">Auto · fewer moves</option>
+            <option value="normal">Normal</option>
+            <option value="mirrored">Mirrored</option>
+          </select>
+        </label>}
       </div>
       {!team.units.length ? (
         <NeedsTeam engine={engine} what="a formation" />
@@ -104,7 +115,7 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
                 <MiniBoard placements={currentPlacements} heroesData={heroesData} marks={nowMarks} />
               </div>
               <div>
-                <h4 className="adv-sub">Target{plan.mirrored ? ' (mirrored to save moves)' : ''}</h4>
+                <h4 className="adv-sub">Target{plan.mirrored ? ' (mirrored)' : ''}</h4>
                 <MiniBoard placements={plan.targets} heroesData={heroesData} marks={targetMarks} />
               </div>
             </div>
@@ -126,6 +137,7 @@ export const PositioningPanel = ({ engine }: { engine: AdvisorEngine }) => {
               <Empty>Your board already matches the recommended formation.</Empty>
             )}
             <p className="adv-note">Row 1 is the front row (closest to the enemy), columns count from the left - same orientation as the Player Boards page.</p>
+            <p className="adv-note">Normal and mirrored are horizontal alternatives. Auto minimizes movement, not combat risk; enemy cell distances and attack paths are not simulated.</p>
             <h4 className="adv-sub">Why this formation</h4>
             <Reasons items={formation.notes.length ? formation.notes : ['Standard formation: tanks in front, damage behind.']} max={6} />
           </Card>
