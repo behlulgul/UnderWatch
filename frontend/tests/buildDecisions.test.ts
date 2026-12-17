@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { Build, Unit } from '../src/types';
 import { buildFocusBonus, scoreBuildDecisions, targetTeam } from '../src/features/ai-advisor/utils/buildDecisions';
-import { buildRecommendation, createTeamScorer, DEFAULT_PRIORITIES } from '../src/features/ai-advisor/utils/advisorCalculator';
+import { buildRecommendation, calculateAverageHeroStats, calculateHeroPower, createTeamScorer, DEFAULT_PRIORITIES } from '../src/features/ai-advisor/utils/advisorCalculator';
 import { recommendTransitions } from '../src/features/ai-advisor/utils/transitionAdvice';
 import { buildHeroProfiles } from '../src/features/ai-advisor/engine/profiles';
 import type { HeroData, HeroesData } from '../src/utils/heroHelpers';
@@ -86,6 +86,47 @@ test('a shop hero scores as a 1-star, while an owned 2-star keeps its strength',
   assert.equal(shopScorer([4]), ownedScorer([4]));
   const starred = createTeamScorer(data, pool, DEFAULT_PRIORITIES, new Map([[4, 3]]), 4, 30, true, new Map([[4, 2]]));
   assert.ok(starred([4]) > starred([81]) + buildFocusBonus([81], new Set([81]), new Set(), 0.2));
+});
+
+test('optimizer scores stay consistent across teams, duplicates and scoring modes', () => {
+  const data = heroData as HeroesData;
+  const ids = [...new Set(Object.entries(data.heroes)
+    .filter(([key, hero]) => !key.startsWith('build_') && hero.id < 1000 &&
+      hero.draftTier >= 1 && hero.draftTier <= 5 && hero.keywords?.length)
+    .map(([, hero]) => hero.id))];
+  const pool = new Map(ids.map((id, i) => [id, { remaining: i % 19 + 1, total: 30 }]));
+  const owned = new Map(ids.slice(0, 10).map((id, i) => [id, i % 3 === 0 ? 3 : 1]));
+  const ranks = new Map([...owned].map(([id, copies]) => [id, copies === 3 ? 2 : 1]));
+  const teams = [
+    { ids: [32, 46, 11, 1, 9, 14, 6, 21, 13, 40], now: 23.922395830665252, end: 24.426100769676594 },
+    { ids: [4, 4, 26, -123], now: 4.018245123206738, end: 6.085498899428809 },
+    { ids: [], now: 0, end: 0 },
+    { ids: [32], now: 2.514074371764339, end: 1.676049581176226 },
+    { ids: [49, 5, 2, 25, 15, 43, 41, 52, 39, 50], now: 18.889289739556197, end: 22.971424024429858 },
+  ];
+  for (const isNowMode of [true, false]) {
+    const score = createTeamScorer(data, pool, DEFAULT_PRIORITIES, owned, 4, 25, isNowMode, ranks);
+    for (const team of [...teams, ...[...teams].reverse()]) {
+      assert.ok(Math.abs(score(team.ids) - (isNowMode ? team.now : team.end)) < 1e-10);
+    }
+  }
+});
+
+test('optimizer preserves marginal synergy for repeated keywords and unavailable roll levels', () => {
+  const originals = Object.values((heroData as HeroesData).heroes);
+  const first = { ...originals.find((hero) => hero.id === 4)!, keywords: [24, 24, 999] };
+  const second = { ...originals.find((hero) => hero.id === 26)!, keywords: [24, 19] };
+  const data: HeroesData = { heroes: { first, second } };
+  const counts = new Map([[24, 3], [19, 1], [999, 1]]);
+  const average = calculateAverageHeroStats(data);
+  const firstPower = calculateHeroPower(first, counts, average, DEFAULT_PRIORITIES);
+  const secondPower = calculateHeroPower(second, counts, average, DEFAULT_PRIORITIES);
+  const owned = new Map([[4, 3], [26, 9]]);
+  const team = [4, 4, 26, -123];
+  const now = createTeamScorer(data, new Map(), DEFAULT_PRIORITIES, owned, 11, 25, true);
+  const end = createTeamScorer(data, new Map(), DEFAULT_PRIORITIES, owned, 11, 25, false);
+  assert.equal(now(team), firstPower * 3 + firstPower * 3 + secondPower * 9);
+  assert.equal(end(team), firstPower * 2 + firstPower * 2 + secondPower * 4);
 });
 
 test('roll level ignores heroes whose saved star target is complete', () => {

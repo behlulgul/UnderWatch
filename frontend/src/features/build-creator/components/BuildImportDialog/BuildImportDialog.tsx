@@ -125,8 +125,24 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
               {copied ? 'Copied!' : 'Copy ChatGPT prompt'}
             </Button>
           </li>
-          <li>Paste ChatGPT's whole answer below.</li>
+          <li>Paste ChatGPT's whole answer or select an exported JSON file below.</li>
         </ol>
+
+        <label className="build-import__file">
+          Import JSON file:{' '}
+          <input type="file" accept=".json,application/json" onChange={async (event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file) return;
+            try {
+              setText(await file.text());
+              setImportError(null);
+            } catch (error) {
+              console.error('Failed to read build file:', error);
+              setImportError('Could not read the selected JSON file.');
+            }
+          }} />
+        </label>
 
         <textarea
           className="build-import__textarea"
@@ -195,7 +211,7 @@ export const BuildImportDialog = ({ isOpen, existingBuilds, onClose, onImported 
           </div>
         )}
 
-        {importError && <div className="build-import__error">{importError}</div>}
+        {importError && <div className="build-import__error" role="alert">{importError}</div>}
 
         <footer className="build-import__footer">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

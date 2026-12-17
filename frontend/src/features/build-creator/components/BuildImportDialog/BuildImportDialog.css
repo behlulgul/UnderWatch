@@ -52,6 +52,15 @@
   vertical-align: middle;
 }
 
+.build-import__file {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.build-import__file input {
+  max-width: 100%;
+}
+
 .build-import__textarea {
   width: 100%;
   min-height: 180px;

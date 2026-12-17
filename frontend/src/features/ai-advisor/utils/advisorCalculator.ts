@@ -426,106 +426,120 @@ export function createTeamScorer(
   const tierTotals = new Map<number, number>();
   for (const h of heroes) tierTotals.set(h.draftTier, (tierTotals.get(h.draftTier) ?? 0) + (poolCounts.get(h.id)?.remaining ?? 0));
 
-  const statScores = new Map<number, number>();
-  const statScoreOf = (hero: HeroData): number => {
-    let s = statScores.get(hero.id);
-    if (s === undefined) {
-      s = 0;
-      for (const stat of STAT_KEYS) {
-        const avg = avgStats[stat] || 1;
-        s += (getHeroStat(hero, stat) / avg) * (1 + (priorities[stat] ?? 0) * 0.5);
-      }
-      s /= STAT_KEYS.length;
-      statScores.set(hero.id, s);
-    }
-    return s;
-  };
-
-  const levels: { lvl: number; odds: (typeof shopOdds)[keyof typeof shopOdds] }[] = [];
+  const levels: { odds: (typeof shopOdds)[keyof typeof shopOdds] }[] = [];
   for (let lvl = Math.max(minLevel, 1); lvl <= 10; lvl++) {
     const odds = shopOdds[String(lvl) as keyof typeof shopOdds];
-    if (odds) levels.push({ lvl, odds });
+    if (odds) levels.push({ odds });
   }
-  // Chance to see the hero in one shop at each level (0 when unavailable).
-  const rollChances = new Map<number, number[]>();
-  const rollChancesOf = (uid: number, hero: HeroData): number[] => {
-    let r = rollChances.get(uid);
-    if (!r) {
+  interface ScoredHero {
+    keywords: number[];
+    scoringKeywords: number[];
+    statScore: number;
+    rollChances: number[];
+    starMultipliers: number[];
+    fallbackMultiplier: number;
+    seenInScore: number;
+  }
+  const scoredHeroes = new Map<number, ScoredHero>();
+  const scoredHeroOf = (uid: number): ScoredHero | undefined => {
+    let scored = scoredHeroes.get(uid);
+    if (!scored) {
+      const hero = byId.get(uid);
+      if (!hero) return undefined;
+      let statScore = 0;
+      for (const stat of STAT_KEYS) {
+        const avg = avgStats[stat] || 1;
+        statScore += (getHeroStat(hero, stat) / avg) * (1 + (priorities[stat] ?? 0) * 0.5);
+      }
+      statScore /= STAT_KEYS.length;
       const remaining = poolCounts.get(uid)?.remaining ?? 0;
       const totalInTier = tierTotals.get(hero.draftTier) ?? 0;
-      r = levels.map(({ odds }) => {
+      const copies = ownedCopies.get(uid) ?? 0;
+      const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
+      const nowMultiplier = rank >= 3 ? 9 : rank >= 2 ? 3 : 1;
+      const rollChances = isNowMode ? [] : levels.map(({ odds }) => {
         const tierProb = odds[`tier${hero.draftTier}` as keyof typeof odds] ?? 0;
         if (tierProb === 0 || remaining <= 0 || totalInTier <= 0) return 0;
         return 1 - Math.pow(1 - tierProb * (remaining / totalInTier), 5);
       });
-      rollChances.set(uid, r);
+      const starMultipliers = isNowMode ? [] : levels.map(({ odds }) => calculateExpectedStars(
+        remaining, totalInTier, odds[`tier${hero.draftTier}` as keyof typeof odds] ?? 0, copies, rollBudget
+      ));
+      const keywords = (hero.keywords || []).filter((keyword) => !!SYNERGY_THRESHOLDS[keyword]);
+      scored = {
+        keywords, scoringKeywords: [...new Set(keywords)],
+        statScore, rollChances, starMultipliers,
+        fallbackMultiplier: isNowMode ? nowMultiplier : copies >= 9 ? 4 : copies >= 3 ? 2 : 1,
+        seenInScore: 0,
+      };
+      scoredHeroes.set(uid, scored);
     }
-    return r;
+    return scored;
   };
 
+  const synergyCounts: number[] = [];
+  const synergyGain: number[] = [];
+  const gainByCount: number[][] = [];
+  for (const [keyword, thresholds] of Object.entries(SYNERGY_THRESHOLDS)) {
+    gainByCount[Number(keyword)] = Array.from({ length: MAX_TEAM_SIZE + 1 }, (_, count) =>
+      getSynergyScore(count, thresholds) - getSynergyScore(count - 1, thresholds));
+  }
+  const rollScores = new Float64Array(levels.length);
+  let scoreSequence = 0;
   return (teamIds: number[]): number => {
-    const synCounts = new Map<number, number>();
-    const seen = new Set<number>();
+    if (scoreSequence === Number.MAX_SAFE_INTEGER) {
+      for (const hero of scoredHeroes.values()) hero.seenInScore = 0;
+      scoreSequence = 0;
+    }
+    scoreSequence++;
+    rollScores.fill(0);
+    const activeKeywords: number[] = [];
+    const teamHeroes: ScoredHero[] = [];
     for (const uid of teamIds) {
-      if (seen.has(uid)) continue;
-      seen.add(uid);
-      const hero = byId.get(uid);
+      const hero = scoredHeroOf(uid);
       if (!hero) continue;
-      for (const kw of hero.keywords || []) synCounts.set(kw, (synCounts.get(kw) || 0) + 1);
-    }
-
-    const teamHeroes: { uid: number; hero: HeroData }[] = [];
-    for (const uid of teamIds) {
-      const hero = byId.get(uid);
-      if (hero) teamHeroes.push({ uid, hero });
-    }
-
-    // Dynamic optimal level (floor = player's current level).
-    let bestLevel = Math.max(minLevel, 1);
-    let bestRollScore = -1;
-    for (let li = 0; li < levels.length; li++) {
-      let rollScore = 0;
-      for (const { uid, hero } of teamHeroes) rollScore += rollChancesOf(uid, hero)[li]!;
-      if (rollScore > bestRollScore) {
-        bestRollScore = rollScore;
-        bestLevel = levels[li]!.lvl;
+      teamHeroes.push(hero);
+      if (!isNowMode) {
+        for (let li = 0; li < levels.length; li++) rollScores[li]! += hero.rollChances[li]!;
+      }
+      if (hero.seenInScore !== scoreSequence) {
+        hero.seenInScore = scoreSequence;
+        for (const kw of hero.keywords) {
+          if (!synergyCounts[kw]) activeKeywords.push(kw);
+          synergyCounts[kw] = (synergyCounts[kw] ?? 0) + 1;
+        }
       }
     }
-    const odds = shopOdds[String(bestLevel) as keyof typeof shopOdds];
 
-    let scoreWith = 0;
-    for (const [kw, count] of synCounts) {
-      const th = SYNERGY_THRESHOLDS[kw];
-      if (th) scoreWith += getSynergyScore(count, th);
+    // Current-board multipliers depend on rank only, not the optimal roll level.
+    let bestLevelIndex = -1;
+    let bestRollScore = -1;
+    if (!isNowMode) {
+      for (let li = 0; li < levels.length; li++) {
+        const rollScore = rollScores[li]!;
+        if (rollScore > bestRollScore) {
+          bestRollScore = rollScore;
+          bestLevelIndex = li;
+        }
+      }
+    }
+
+    // Removing a hero only changes the alliances in that hero's keywords.
+    for (const kw of activeKeywords) {
+      const count = synergyCounts[kw]!;
+      const th = SYNERGY_THRESHOLDS[kw]!;
+      synergyGain[kw] = gainByCount[kw]?.[count] ?? getSynergyScore(count, th) - getSynergyScore(count - 1, th);
+      synergyCounts[kw] = 0;
     }
 
     let totalScore = 0;
-    for (const { uid, hero } of teamHeroes) {
-      const heroKeywords = hero.keywords || [];
-      let scoreWithout = 0;
-      for (const [kw, count] of synCounts) {
-        const th = SYNERGY_THRESHOLDS[kw];
-        if (!th) continue;
-        scoreWithout += getSynergyScore(heroKeywords.includes(kw) ? count - 1 : count, th);
-      }
-      const power = statScoreOf(hero) + (scoreWith - scoreWithout) * 0.3;
-
-      let starMult = 1.0;
-      const copies = ownedCopies.get(uid) ?? 0;
-      if (isNowMode) {
-        // A 2★ is worth ~3× a 1★ and a 3★ ~9×, so a starred unit isn't swapped out for a synergy.
-        const rank = ownedRanks.get(uid) ?? (copies >= 9 ? 3 : copies >= 3 ? 2 : copies > 0 ? 1 : 0);
-        if (rank >= 3) starMult = 9.0;
-        else if (rank >= 2) starMult = 3.0;
-        else starMult = 1.0;
-      } else if (odds) {
-        const remaining = poolCounts.get(uid)?.remaining ?? 0;
-        const tierOdds = odds[`tier${hero.draftTier}` as keyof typeof odds] ?? 0;
-        starMult = calculateExpectedStars(remaining, tierTotals.get(hero.draftTier) ?? 0, tierOdds, copies, rollBudget);
-      } else if (copies > 0) {
-        starMult = copies >= 9 ? 4.0 : copies >= 3 ? 2.0 : 1.0;
-      }
-      totalScore += power * starMult;
+    for (const hero of teamHeroes) {
+      let gain = 0;
+      for (const kw of hero.scoringKeywords) gain += synergyGain[kw] ?? 0;
+      const power = hero.statScore + gain * 0.3;
+      totalScore += power * (isNowMode || bestLevelIndex < 0
+        ? hero.fallbackMultiplier
+        : hero.starMultipliers[bestLevelIndex]!);
     }
     return totalScore;
   };

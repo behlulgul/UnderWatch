@@ -22,6 +22,13 @@
   color: var(--text-color);
 }
 
+.build-manager__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
 .build-manager__form {
   padding: 16px;
   border-bottom: 1px solid var(--border-color);

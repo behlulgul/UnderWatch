@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ListChecks, Pin, Trash2, Upload, X } from 'lucide-react';
+import { Download, ListChecks, Pin, Trash2, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { loadBuilds, deleteBuild, saveBuild, generateBuildId } from '@/services/buildStorage';
 import { calculateBuildSynergies } from '@/utils/buildHelpers';
@@ -23,6 +23,7 @@ import {
 } from '@/types';
 import { BuildImportDialog } from '../BuildImportDialog';
 import { getBuildableHeroes } from '../../utils/buildImport';
+import { exportBuildsJson } from '../../utils/buildExport';
 import './BuildManager.css';
 
 interface BuildGuideForm {
@@ -368,6 +369,24 @@ export const BuildManager = ({
     }
   };
 
+  const handleExport = (selected: Build[]) => {
+    try {
+      const json = exportBuildsJson(selected, heroesData);
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `underwatch-builds-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      console.error('Failed to export builds:', error);
+      alert(`Failed to export builds: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  };
+
   const handleDeleteBuild = async (buildId: string) => {
     if (confirm('Are you sure you want to delete this build?')) {
       try {
@@ -425,14 +444,14 @@ export const BuildManager = ({
     <div className={`build-manager ${className}`}>
       <div className="build-manager__header">
         <h3 className="build-manager__title">Builds</h3>
-        <Button
-          variant="secondary"
-          size="small"
-          onClick={() => setIsImportOpen(true)}
-          title="Import builds (e.g. from ChatGPT)"
-        >
-          <Upload size={14} /> Import
-        </Button>
+        <div className="build-manager__header-actions">
+          <Button variant="secondary" size="small" onClick={() => handleExport(sortedBuilds)} disabled={!builds.length}>
+            <Download size={14} /> Export all
+          </Button>
+          <Button variant="secondary" size="small" onClick={() => setIsImportOpen(true)} title="Import builds (e.g. from ChatGPT)">
+            <Upload size={14} /> Import
+          </Button>
+        </div>
       </div>
 
       <BuildImportDialog
@@ -602,6 +621,11 @@ export const BuildManager = ({
                 {selectedIds.size} selected
               </label>
               <div className="build-manager__list-header-actions">
+                <button type="button" className="build-manager__list-action"
+                  onClick={() => handleExport(sortedBuilds.filter((build) => selectedIds.has(build.id)))}
+                  disabled={selectedIds.size === 0 || bulkDeleting}>
+                  <Download size={13} /> Export
+                </button>
                 <button
                   type="button"
                   className="build-manager__list-action build-manager__list-action--delete"
@@ -623,7 +647,7 @@ export const BuildManager = ({
                   type="button"
                   className="build-manager__list-action"
                   onClick={() => setSelectMode(true)}
-                  title="Select builds to delete several at once"
+                  title="Select builds to export or delete"
                 >
                   <ListChecks size={13} /> Select
                 </button>

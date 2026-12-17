@@ -153,10 +153,14 @@ export const extractJson = (text: string): unknown => {
 
   for (const candidate of candidates) {
     try {
-      // Tolerate trailing commas, which chat models occasionally produce.
-      return JSON.parse(candidate.trim().replace(/,\s*([}\]])/g, '$1'));
+      return JSON.parse(candidate.trim());
     } catch {
-      // try the next candidate
+      try {
+        // Tolerate trailing commas in otherwise invalid chat-generated JSON.
+        return JSON.parse(candidate.trim().replace(/,\s*([}\]])/g, '$1'));
+      } catch {
+        // try the next candidate
+      }
     }
   }
   throw new Error('Could not read the text as JSON. Ask ChatGPT to answer with only the JSON block.');
@@ -203,6 +207,7 @@ type BuildMeta = Pick<
   | 'flexibleHeroes'
   | 'levelingStrategy'
   | 'metadata'
+  | 'featured'
 >;
 
 /** Underlord abilities in the configured game version, used to check imported "fighting styles". */
@@ -250,6 +255,8 @@ const parseBuildMeta = (
   options: ImportOptions = {}
 ): BuildMeta => {
   const meta: BuildMeta = {};
+
+  if (typeof obj.featured === 'boolean') meta.featured = obj.featured;
 
   const pick = <T extends string>(field: string, options: readonly T[]): T | undefined => {
     if (obj[field] === undefined || obj[field] === null || obj[field] === '') return undefined;
@@ -426,6 +433,30 @@ const parseBuild = (
 
     const core = toBool(heroObj.core) || coreIds.has(unitId);
     const extra: Partial<BuildUnit> = core ? { core: true } : {};
+    if (heroObj.entindex !== undefined) {
+      if (typeof heroObj.entindex === 'number' && Number.isInteger(heroObj.entindex) && heroObj.entindex >= 0) {
+        extra.entindex = heroObj.entindex;
+      } else warnings.push(`"${heroName}": invalid entindex - ignored.`);
+    }
+    if (heroObj.keywords !== undefined) {
+      if (Array.isArray(heroObj.keywords) && heroObj.keywords.every((id: unknown) =>
+        typeof id === 'number' && Number.isInteger(id) && id >= 0)) {
+        extra.keywords = heroObj.keywords;
+      } else warnings.push(`"${heroName}": invalid keywords - ignored.`);
+    }
+    if (heroObj.itemSlots !== undefined) {
+      if (Array.isArray(heroObj.itemSlots) && heroObj.itemSlots.every((slot: unknown) => {
+        if (!slot || typeof slot !== 'object') return false;
+        const item = slot as Record<string, unknown>;
+        return typeof item.item_id === 'number' && Number.isInteger(item.item_id) && item.item_id >= 0 &&
+          typeof item.slot_index === 'number' && Number.isInteger(item.slot_index) && item.slot_index >= 0 &&
+          (item.assigned_unit_entindex === undefined || item.assigned_unit_entindex === null ||
+           (typeof item.assigned_unit_entindex === 'number' &&
+            Number.isInteger(item.assigned_unit_entindex) && item.assigned_unit_entindex >= 0));
+      })) {
+        extra.items = heroObj.itemSlots;
+      } else warnings.push(`"${heroName}": invalid item slots - ignored.`);
+    }
     for (const field of ['buyAtLevel', 'upgradeAtLevel', 'rollPriority'] as const) {
       const value = heroObj[field];
       if (value === undefined) continue;
@@ -437,6 +468,16 @@ const parseBuild = (
       } else {
         extra[field] = value;
       }
+    }
+
+    if (heroObj.benchCol !== undefined) {
+      const benchCol = toInt(heroObj.benchCol);
+      if (benchCol !== null && benchCol >= 1 && benchCol <= BOARD_COLS && !taken.has(`${benchCol - 1},-1`)) {
+        taken.add(`${benchCol - 1},-1`);
+        placed.push({ unit_id: unitId, position: { x: benchCol - 1, y: -1 }, rank, ...extra });
+        continue;
+      }
+      warnings.push(`"${heroName}": bench position is invalid or taken - placed automatically.`);
     }
 
     const row = toInt(heroObj.row);
