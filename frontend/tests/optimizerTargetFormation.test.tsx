@@ -54,10 +54,13 @@ test('selected targets reflect live board and bench ranks without adding other h
   const player = { units: [unit(4, 3, 3), unit(26, 1, -1), unit(1, 2, 3)] } as PlayerState;
   const html = renderToStaticMarkup(<OptimizerTargetFormation build={build} profiles={profiles} heroesData={heroesData} player={player} />);
   assert.match(html, /Tusk: On your board · build target 2★/);
+  assert.match(html, /data-short-label="BD"/);
   assert.match(html, /title="Tusk">[\s\S]*?adv-hero__stars">★★★/);
   assert.match(html, /Lycan: On your bench · build target 3★/);
+  assert.match(html, /data-short-label="BN"/);
   assert.match(html, /title="Lycan">[\s\S]*?adv-hero__stars">★<\/span>/);
   assert.match(html, /Not owned · build target 2★/);
+  assert.match(html, /data-short-label="N"/);
   assert.ok(!html.includes(getHeroIconPath(1, heroesData)));
   const changed = renderToStaticMarkup(<OptimizerTargetFormation build={build} profiles={profiles} heroesData={heroesData}
     player={{ ...player, units: [unit(4, 1, -1)] }} />);

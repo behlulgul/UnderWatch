@@ -62,6 +62,24 @@ const DIFFICULTY_FACTOR: Record<string, number> = { Easy: 1, Medium: 0.85, Hard:
 export const buildTier = (build: Build): string | undefined =>
   build.tier ?? /^\s*([SAB])[\s-]*tier\b/i.exec(build.name)?.[1]?.toUpperCase();
 
+export const matchBuildHeroes = (build: Build, selectedIds: readonly number[]) => {
+  const main = new Set(build.units.map((unit) => unit.unit_id));
+  const flexible = new Set(build.flexibleHeroes ?? []);
+  const selected = [...new Set(selectedIds)];
+  const mainIds = selected.filter((id) => main.has(id));
+  const flexibleIds = selected.filter((id) => !main.has(id) && flexible.has(id));
+  return { mainIds, flexibleIds, count: mainIds.length + flexibleIds.length };
+};
+
+export const rankByHeroMatches = <T extends { build: Build }>(ranked: T[], selectedIds: readonly number[]): T[] => {
+  if (!selectedIds.length) return ranked;
+  return ranked
+    .map((entry) => ({ entry, count: matchBuildHeroes(entry.build, selectedIds).count }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count)
+    .map(({ entry }) => entry);
+};
+
 export const evaluateBuild = (build: Build, ctx: GameContext, owned: Map<number, number>, boardIds: number[]): BuildEvaluation => {
   const inMatch = owned.size > 0;
   const heroes: BuildHeroStatus[] = build.units

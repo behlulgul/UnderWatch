@@ -115,8 +115,8 @@ export const OptimizerFormation = ({ engine, player }: {
     : formation.notes;
 
   return (
-    <Card title="Owned team formation" className="adv-optimizer-formation">
-      <p className="adv-note">Suggested positions for heroes currently on your board. Apply changes manually.</p>
+    <Card title="Current board · optimized formation" className="adv-optimizer-formation">
+      <p className="adv-note">Suggested positions for units currently on your board, independent of the target build. Apply changes manually.</p>
       {canRecommend ? (
         <>
           <h4 className="adv-sub">Suggested formation{plan.mirrored ? ' · mirrored' : ''}</h4>

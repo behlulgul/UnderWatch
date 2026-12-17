@@ -26,6 +26,7 @@ import { CoachBar } from './components/CoachBar';
 import { OptimizerBuildAdvice } from './components/OptimizerBuildAdvice';
 import { OptimizerFormation } from './components/OptimizerFormation';
 import { OptimizerTargetFormation } from './components/OptimizerTargetFormation';
+import { OptimizerItemAdvice } from './components/OptimizerItemAdvice';
 import { analyzeDecision } from './engine/decisionEngine';
 import { discoverBuilds, earlyGameAdvice } from './engine/buildPlanning';
 import { apiService } from '@/services/api';
@@ -416,13 +417,11 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
               {/* CENTER: Full Team + Stats Bars */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
 
-                {targetBuild && <OptimizerTargetFormation build={targetBuild} profiles={engine.ctx.profiles} heroesData={heroesData} player={engine.me} />}
-                {engine.me && (targetBuild ? (
-                  <details className="ai-advisor-page__section ai-advisor-page__advice-details">
-                    <summary>Owned team formation · current board</summary>
-                    <OptimizerFormation engine={engine} player={engine.me} />
-                  </details>
-                ) : <OptimizerFormation engine={engine} player={engine.me} />)}
+                <div className="ai-advisor-page__formation-comparison">
+                  {engine.me && <OptimizerFormation engine={engine} player={engine.me} />}
+                  {targetBuild && <OptimizerTargetFormation build={targetBuild} profiles={engine.ctx.profiles} heroesData={heroesData} player={engine.me} />}
+                </div>
+                <OptimizerItemAdvice engine={engine} build={targetBuild} blockingWarnings={metadata.blockingWarnings} />
 
                 {/* Shop and Sell Recommendations */}
                 {targetBuild && engine.me && privatePlayer && !metadata.blockingWarnings.length &&

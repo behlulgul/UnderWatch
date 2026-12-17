@@ -131,7 +131,8 @@ export const MiniBoard = ({
               title={status?.title}
             >
               {p && <HeroIcon unitId={p.unitId} heroesData={heroesData} rank={p.rank} label={false} dim={status?.kind === 'missing'} />}
-              {status && <span className={`adv-board__status adv-board__status--${status.kind}`} aria-label={status.title}>
+              {status && <span className={`adv-board__status adv-board__status--${status.kind}`} aria-label={status.title}
+                data-short-label={status.kind === 'board' ? 'BD' : status.kind === 'bench' ? 'BN' : status.kind === 'missing' ? 'N' : '?'}>
                 {status.kind === 'board' ? 'BOARD' : status.kind === 'bench' ? 'BENCH' : status.kind === 'missing' ? 'NEED' : '?'}
               </span>}
             </div>

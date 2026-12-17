@@ -64,6 +64,42 @@
   gap: var(--space-md, 1rem);
 }
 
+.ai-advisor-page__panel--center {
+  min-width: 0;
+}
+
+.ai-advisor-page__formation-comparison {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__formation-comparison > .adv-card {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+
+.ai-advisor-page__formation-comparison > .adv-target-formation {
+  container-type: inline-size;
+}
+
+@container (max-width: 330px) {
+  .ai-advisor-page__formation-comparison .adv-board__status {
+    font-size: 0;
+  }
+
+  .ai-advisor-page__formation-comparison .adv-board__status::after {
+    content: attr(data-short-label);
+    font-size: 0.52rem;
+  }
+
+  .ai-advisor-page__formation-comparison .adv-target-formation .adv-board::after {
+    content: 'BD: board · BN: bench · N: needed';
+    color: var(--text-muted);
+    font-size: 0.7rem;
+  }
+}
+
 .ai-advisor-page__section {
   display: flex;
   flex-direction: column;

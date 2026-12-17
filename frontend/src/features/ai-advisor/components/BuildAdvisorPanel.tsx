@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Hammer } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { BUILD_METRIC_LABELS, buildTier, rankBuilds, type BuildEvaluation, type BuildMetricKey } from '../engine/builds';
+import { BUILD_METRIC_LABELS, buildTier, matchBuildHeroes, rankBuilds, rankByHeroMatches, type BuildEvaluation, type BuildMetricKey } from '../engine/builds';
 import { discoverBuilds } from '../engine/buildPlanning';
 import type { Build } from '@/types';
 import { itemPriority, rankItemsForHero, type ItemAdvisorContext } from '../engine/itemAdvisor';
@@ -369,6 +369,8 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<'saved' | 'discovery'>('saved');
   const [metric, setMetric] = useState<BuildMetricKey>('currentFit');
+  const [heroQuery, setHeroQuery] = useState('');
+  const [selectedHeroIds, setSelectedHeroIds] = useState<number[]>([]);
   const [using, setUsing] = useState(false);
   const [useError, setUseError] = useState<string | null>(null);
   const liveOwned = useMemo(() => {
@@ -386,13 +388,19 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
         (b.metrics.quality.value ?? 0) - (a.metrics.quality.value ?? 0)),
     [engine.savedBuilds, discovered, engine.liveCtx, liveOwned, liveBoard, mode, metric]
   );
-  const shown = filter === 'All' ? ranked : ranked.filter((r) => buildTier(r.build) === filter);
+  const heroMatches = useMemo(() => rankByHeroMatches(ranked, selectedHeroIds), [ranked, selectedHeroIds]);
+  const query = heroQuery.trim().toLowerCase();
+  const heroSuggestions = query
+    ? engine.liveCtx.allProfiles.filter((hero) =>
+      !selectedHeroIds.includes(hero.id) && hero.name.toLowerCase().includes(query)).slice(0, 12)
+    : [];
+  const shown = filter === 'All' ? heroMatches : heroMatches.filter((r) => buildTier(r.build) === filter);
   const selected = shown.find((r) => r.build.id === selectedId) ?? shown[0];
-  const bestOf = (tier: string) => ranked.find((r) => buildTier(r.build) === tier);
+  const bestOf = (tier: string) => heroMatches.find((r) => buildTier(r.build) === tier);
   const bestS = bestOf('S');
   const bestA = bestOf('A');
   const alternatives = selected
-    ? ranked.filter((r) => r !== selected && r.allianceTargets[0]?.keyword !== selected.allianceTargets[0]?.keyword).slice(0, 3)
+    ? shown.filter((r) => r !== selected && r.allianceTargets[0]?.keyword !== selected.allianceTargets[0]?.keyword).slice(0, 3)
     : [];
 
   return (
@@ -408,6 +416,40 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
           </select>
         </label>
         <p className="adv-note">{mode === 'discovery' ? 'Generated candidates, not verified meta builds. Need fresh live data.' : 'Different modes/eras are excluded from live ranking. Unknown versions remain explicitly unverified.'}</p>
+        <div className="adv-hero-search">
+          <label htmlFor="build-advisor-hero-search">Find builds by heroes</label>
+          <input
+            id="build-advisor-hero-search"
+            type="search"
+            value={heroQuery}
+            onChange={(event) => setHeroQuery(event.target.value)}
+            placeholder="Search hero name"
+            autoComplete="off"
+          />
+          {query && (
+            heroSuggestions.length ? <ul className="adv-hero-search__suggestions">
+              {heroSuggestions.map((hero) => <li key={hero.id}>
+                <button type="button" onClick={() => {
+                  setSelectedHeroIds((ids) => [...ids, hero.id]);
+                  setHeroQuery('');
+                }}>{hero.name}</button>
+              </li>)}
+            </ul> : <p className="adv-muted">No matching unselected heroes.</p>
+          )}
+          {selectedHeroIds.length > 0 && <>
+            <div className="adv-hero-search__selected">
+              {selectedHeroIds.map((id) => {
+                const name = engine.liveCtx.profiles.get(id)?.name ?? `Hero ${id}`;
+                return <button type="button" key={id} aria-label={`Remove ${name}`}
+                  onClick={() => setSelectedHeroIds((ids) => ids.filter((selectedId) => selectedId !== id))}>
+                  {name} ×
+                </button>;
+              })}
+              <button type="button" onClick={() => setSelectedHeroIds([])}>Clear heroes</button>
+            </div>
+            <p className="adv-note">Builds with more selected heroes appear first. Flexible alternatives count separately from the main roster.</p>
+          </>}
+        </div>
         <div className="adv-filter">
           {(['All', 'S', 'A', 'B'] as TierFilter[]).map((t) => (
             <button key={t} type="button" className={filter === t ? 'is-active' : ''} onClick={() => setFilter(t)}>
@@ -419,12 +461,12 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
           <div className="adv-compare">
             {bestS && (
               <span>
-                Best S: <strong>{bestS.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestS.metrics[metric].value ?? 'UNKNOWN'}
+                {selectedHeroIds.length ? 'Best matching S' : 'Best S'}: <strong>{bestS.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestS.metrics[metric].value ?? 'UNKNOWN'}
               </span>
             )}
             {bestA && (
               <span>
-                Best A: <strong>{bestA.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestA.metrics[metric].value ?? 'UNKNOWN'}
+                {selectedHeroIds.length ? 'Best matching A' : 'Best A'}: <strong>{bestA.build.name}</strong> · {BUILD_METRIC_LABELS[metric]} {bestA.metrics[metric].value ?? 'UNKNOWN'}
               </span>
             )}
           </div>
@@ -445,6 +487,13 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
                   <span className="adv-muted">
                     {BUILD_METRIC_LABELS[metric]}: {r.metrics[metric].value ?? 'UNKNOWN'}
                   </span>
+                  {selectedHeroIds.length > 0 && (() => {
+                    const match = matchBuildHeroes(r.build, selectedHeroIds);
+                    return <span className="adv-muted">
+                      {match.count}/{selectedHeroIds.length} selected heroes
+                      {match.flexibleIds.length > 0 && ` · ${match.flexibleIds.length} flexible`}
+                    </span>;
+                  })()}
                   {r.heroes.length > 0 && (
                     <span className="adv-rank__hero-strip">
                       {r.heroes.map((hero) => (
@@ -458,7 +507,9 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
             </li>
           ))}
         </ul>
-        {!shown.length && <Empty>{mode === 'discovery' ? 'No live candidates. Wait for fresh board and shop data.' : `No compatible ${filter} builds saved.`}</Empty>}
+        {!shown.length && <Empty>{selectedHeroIds.length
+          ? 'No builds match the selected heroes and tier.'
+          : mode === 'discovery' ? 'No live candidates. Wait for fresh board and shop data.' : `No compatible ${filter} builds saved.`}</Empty>}
         <EstimateNote />
       </div>
       <div className="adv-split__detail">

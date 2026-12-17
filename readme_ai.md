@@ -195,6 +195,7 @@ Carry tespiti temel saldırı DPS'ine, tank tespiti temel dayanıklılığa daya
 ### Tahta, eşya ve Underlord
 
 - **Target Build:** kayıtlı build konumlarını korur. BOARD / BENCH mevcut sahipliği ve yıldızları; NEED eksik kahramanı ve kayıtlı hedef yıldızını gösterir. Canlı tahtanın bütün koordinatlarını bu görünüme kopyalamaz.
+- **Team Optimizer → Items · choose & equip:** Target Build altında açıkça görünür. Canlı tekliften en yüksek marjinal eşya-atama kazancını sağlayan ekipmanı ve mevcut tahtadaki taşıyıcısını gösterir. Bir seçim öneriliyorsa alttaki dağılım, o seçimden **sonraki** atamadır; eski dağılımla çelişmez. Seçili build'in gelecekteki eşya/taşıyıcı hedefleri ayrı gösterilir, canlı teklif veya sahip olunan eşya gibi sunulmaz. Bayat/eksik canlı veri ve bilinmeyen eşya kimlikleri canlı öneriyi durdurur. Barricade gibi eşyalar kahramana verilmez; tahta seçeneği olarak belirtilir ve ekipmanla aynı puanda karşılaştırıldığı iddia edilmez.
 - **Owned team formation:** sadece mevcut tahtadaki kahramanlar, Barricade, Target Dummy ve görünen Underlord için öneri üretir; bench'i otomatik sahaya eklemez.
 - Konumlandırma roller ve seçilen rakibin tehditleriyle çalışır. Position Optimizer'da **Normal / Mirrored / Auto** seçilebilir. Auto hareket maliyetini azaltır; rakip kare mesafelerini ve saldırı yollarını simüle ederek savaş optimumu bulmaz.
 - Geçersiz / çakışan konumlar veya eksik Underlord bilgisi öneriyi sınırlayabilir.

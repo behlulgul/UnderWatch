@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import heroData from '../public/underlords_heroes.json';
 import { BuildAdvisorPanel } from '../src/features/ai-advisor/components/BuildAdvisorPanel';
+import { matchBuildHeroes, rankByHeroMatches } from '../src/features/ai-advisor/engine/builds';
 import { DEFAULT_ITEM_WEIGHTS } from '../src/features/ai-advisor/engine/itemAdvisor';
 import { buildHeroProfiles } from '../src/features/ai-advisor/engine/profiles';
 import { DEFAULT_WEIGHTS } from '../src/features/ai-advisor/engine/scoring';
@@ -38,4 +39,24 @@ test('build list shows portraits for the heroes in each saved build', () => {
   assert.ok(list.includes(getHeroIconPath(26, heroesData)));
   assert.equal((list.match(/class="adv-hero__img"/g) ?? []).length, 2);
   assert.match(list, /Test team/);
+  assert.match(html, /Find builds by heroes/);
+});
+
+test('hero search ranks partial matches and identifies flexible alternatives', () => {
+  const build = (id: string, units: number[], flexibleHeroes: number[] = []): Build => ({
+    id, name: id, createdAt: '', updatedAt: '', flexibleHeroes,
+    units: units.map((unit_id, x) => ({ unit_id, rank: 1, position: { x, y: 3 } })),
+  });
+  const one = { build: build('one', [4]) };
+  const two = { build: build('two', [4, 26], [26, 13]) };
+  const none = { build: build('none', [81]) };
+  const another = { build: build('another', [13]) };
+  const ranked = [one, none, two, another];
+
+  assert.deepEqual(matchBuildHeroes(two.build, [4, 26, 13, 13]), {
+    mainIds: [4, 26], flexibleIds: [13], count: 3,
+  });
+  assert.deepEqual(rankByHeroMatches(ranked, [4, 13]), [two, one, another]);
+  assert.deepEqual(rankByHeroMatches(ranked, [999]), []);
+  assert.deepEqual(rankByHeroMatches(ranked, []), ranked);
 });

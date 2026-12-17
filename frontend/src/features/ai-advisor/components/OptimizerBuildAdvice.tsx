@@ -2,15 +2,11 @@ import { useMemo } from 'react';
 import type { Build, PlayerState, PrivatePlayerState } from '@/types';
 import { getHeroNameById } from '@/utils/heroHelpers';
 import { HeroPortrait } from '@/components/ui';
-import { ItemDisplay } from '@/components/ui/ItemDisplay';
-import { useItemsLocalization } from '@/features/items/hooks/useItemsLocalization';
-import { analyzeItemChoices, assignItems, type ItemAdvisorContext, type OwnedItem } from '../engine/itemAdvisor';
-import type { HeroProfile } from '../engine/profiles';
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 import type { FullTeamRecommendation } from '../utils/advisorCalculator';
 import { scoreBuildDecisions } from '../utils/buildDecisions';
 import { recommendTransitions } from '../utils/transitionAdvice';
-import { Card, HeroIcon, ScorePill } from './common';
+import { Card, ScorePill } from './common';
 import { manageBench } from '../engine/benchManager';
 
 export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now, bench }: {
@@ -21,8 +17,7 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
   now: FullTeamRecommendation | null;
   bench?: ReturnType<typeof manageBench>;
 }) => {
-  const { ctx, heroesData, allItems, abilityFacts, itemWeights, liveItemChoices } = engine;
-  const { itemsLocalization } = useItemsLocalization();
+  const { ctx, heroesData } = engine;
   const units = useMemo(() => (player.units ?? []).filter(u => ctx.profiles.has(u.unit_id)), [player.units, ctx.profiles]);
   const nowIds = useMemo(() => new Set(now?.members.map(m => m.unitId) ?? []), [now]);
   const transitions = useMemo(() => recommendTransitions(
@@ -32,22 +27,6 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
   const decisions = useMemo(() => scoreBuildDecisions(
     build, units, privatePlayer.shop_units ?? [], nowIds, transitionScores, player.level,
   ), [build, units, privatePlayer.shop_units, nowIds, transitionScores, player.level]);
-  const boardHeroes = useMemo(() => [...new Set(units.filter(u => u.position.y >= 0).map(u => u.unit_id))]
-    .map(id => ctx.profiles.get(id)).filter((p): p is HeroProfile => !!p), [units, ctx.profiles]);
-  const owned = useMemo<OwnedItem[]>(() => {
-    const byEnt = new Map(units.map(u => [u.entindex, u.unit_id]));
-    return (player.item_slots ?? []).flatMap(slot => {
-      const item = allItems.find(i => i.id === slot.item_id);
-      if (!item || item.kind === 'placeable') return [];
-      return [{ item, holderId: slot.assigned_unit_entindex == null ? null : byEnt.get(slot.assigned_unit_entindex) ?? null }];
-    });
-  }, [player.item_slots, units, allItems]);
-  const itemContext = useMemo<ItemAdvisorContext>(() => ({
-    facts: abilityFacts, allProfiles: ctx.allProfiles, team: boardHeroes, build,
-    enemies: ctx.enemies, level: player.level, weights: itemWeights,
-  }), [abilityFacts, ctx.allProfiles, ctx.enemies, boardHeroes, build, player.level, itemWeights]);
-  const offers = useMemo(() => analyzeItemChoices(liveItemChoices, owned, itemContext), [liveItemChoices, owned, itemContext]);
-  const placement = useMemo(() => assignItems(owned.map(o => o.item), boardHeroes, itemContext), [owned, boardHeroes, itemContext]);
   const benchFull = units.filter(u => u.position.y < 0).length >= 8;
   const safeSales = new Set((bench ?? manageBench(player, build, ctx.profiles))
     .filter((entry) => entry.status === 'sell').map((entry) => entry.unit.entindex));
@@ -101,25 +80,6 @@ export const OptimizerBuildAdvice = ({ build, engine, player, privatePlayer, now
             </div>
           )}
         </div>
-      </Card>
-      <Card title="Live item offers and holders">
-        {!liveItemChoices.length && <p className="adv-muted">No item offer right now. Use the Items tab to enter choices manually.</p>}
-        {offers.ranked.map(choice => <div key={choice.item.id} className="adv-item">
-          <ItemDisplay items={choice.item.raw} itemsLocalization={itemsLocalization} size="small" />
-          <span>
-            <strong>{choice.item.name}</strong> <ScorePill value={choice.score} /> · gain {choice.gain > 0 ? '+' : ''}{choice.gain}
-            {' → '}{choice.planned ? <HeroIcon unitId={choice.planned.hero.id} heroesData={heroesData} /> : 'No available holder'}
-            {offers.best?.item.id === choice.item.id && choice.planned && choice.gain > 0 && ' · BEST PICK'}
-          </span>
-        </div>)}
-        {offers.ranked.length > 0 && boardHeroes.length > 0 && (!offers.best?.planned || offers.best.gain <= 0) && <p className="adv-muted">No offer is estimated to improve the current item assignment.</p>}
-        {!boardHeroes.length && <p className="adv-muted">Deploy heroes for holder recommendations.</p>}
-        {placement.pairs.length > 0 && <h3>Owned item placement</h3>}
-        {placement.pairs.map((pair, index) => <div key={index} className="adv-item">
-          <ItemDisplay items={pair.item.raw} itemsLocalization={itemsLocalization} size="small" />
-          <span>{pair.item.name}{' → '}{pair.score ? <><HeroIcon unitId={pair.score.hero.id} heroesData={heroesData} /> <ScorePill value={pair.score.total} /></> : 'No available holder'}</span>
-        </div>)}
-        <p className="adv-note">Item scores measure holder fit; gain ranks the offer after owned items are reassigned.</p>
       </Card>
     </div>
   );

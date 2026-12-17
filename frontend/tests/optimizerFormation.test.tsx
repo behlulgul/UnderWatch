@@ -37,6 +37,8 @@ test('formation uses deployed heroes, contraptions, underlord and owned items in
   const html = renderToStaticMarkup(
     <OptimizerFormation engine={engine} player={player} />
   );
+  assert.match(html, /Current board · optimized formation/);
+  assert.match(html, /independent of the target build/);
   assert.doesNotMatch(html, /Deploy:|Move to bench:/);
   assert.match(html, /Target Dummy/);
   assert.match(html, /Barricade/);
