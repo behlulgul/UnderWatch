@@ -237,12 +237,20 @@ const BuildDetail = ({ ev, engine }: { ev: BuildEvaluation; engine: AdvisorEngin
           .filter(Boolean)
           .join(' · ')}
       </div>
-      {b.description && <p className="adv-desc">{b.description}</p>}
-      <p className="adv-note">
-        {b.metadata?.verified && b.metadata.source && b.metadata.lastValidated ? 'Source marked verified (not independently certified)' : 'Unverified build'}
-        {' · '}{b.metadata?.gameMode ?? 'Mode unknown'} · {b.metadata?.gameVersion ?? 'Version unknown'}
-        {b.metadata?.source && ` · Source: ${b.metadata.source}`}
-      </p>
+      {b.description && (
+        <section className="adv-build-overview" aria-label="Build overview">
+          <h4>Build overview</h4>
+          <p>{b.description}</p>
+        </section>
+      )}
+      <div className="adv-build-provenance">
+        <div className="adv-build-provenance__status">
+          <span>{b.metadata?.verified && b.metadata.source && b.metadata.lastValidated ? 'Source marked verified (not independently certified)' : 'Unverified build'}</span>
+          <span>{b.metadata?.gameMode ?? 'Mode unknown'}</span>
+          <span>{b.metadata?.gameVersion ?? 'Version unknown'}</span>
+        </div>
+        {b.metadata?.source && <p><strong>Source:</strong> {b.metadata.source}</p>}
+      </div>
       <div className="adv-metric-grid">
         {(Object.keys(BUILD_METRIC_LABELS) as BuildMetricKey[]).map((key) => (
           <div className="adv-metric" key={key} title={ev.metrics[key].reason}>
