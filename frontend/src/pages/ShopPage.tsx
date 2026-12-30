@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { MainContentTemplate } from '@/components/layout';
 import { ShopDisplay, ShopHistoryList, ShopOddsPanel } from '@/features/shop';
 import { NoMatchState } from '@/components/shared';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
@@ -11,7 +11,11 @@ import './ShopPage.css';
 
 export const ShopPage = () => {
   const dispatch = useAppDispatch();
-  const { currentMatch, players, privatePlayer, privatePlayerAccountId, shopHistory } = useAppSelector((state) => state.match);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
+  const players = useAppSelector((state) => state.match.players);
+  const privatePlayer = useAppSelector((state) => state.match.privatePlayer);
+  const privatePlayerAccountId = useAppSelector((state) => state.match.privatePlayerAccountId);
+  const shopHistory = useAppSelector((state) => state.match.shopHistory);
   const { heroesData } = useHeroesDataContext();
 
   // Fetch full shop history from backend when we have a current match (e.g. after refresh or mid-game join)
@@ -31,7 +35,7 @@ export const ShopPage = () => {
   const [selectedUnitIds, setSelectedUnitIds] = useState<Set<number>>(new Set());
 
   // Handler for unit clicks
-  const handleUnitClick = (unitId: number) => {
+  const handleUnitClick = useCallback((unitId: number) => {
     setSelectedUnitIds(prev => {
       const next = new Set(prev);
       if (next.has(unitId)) {
@@ -41,7 +45,7 @@ export const ShopPage = () => {
       }
       return next;
     });
-  };
+  }, []);
 
   const privatePlayerState = useMemo(() => {
     if (privatePlayerAccountId == null) return null;
@@ -59,7 +63,7 @@ export const ShopPage = () => {
   );
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate className="shop-page" centered={false}>
         <div className="shop-page__container">
           <div className="shop-page__header">
@@ -105,7 +109,7 @@ export const ShopPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

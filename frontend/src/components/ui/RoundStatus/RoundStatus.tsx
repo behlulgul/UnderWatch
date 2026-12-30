@@ -1,4 +1,5 @@
-import { PhaseIcon, Text } from '@/components/ui';
+import { PhaseIcon } from '@/components/ui/PhaseIcon/PhaseIcon';
+import { Text } from '@/components/ui/Text/Text';
 import './RoundStatus.css';
 
 export interface RoundStatusProps {

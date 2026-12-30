@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Button, HeroPortrait, PlayerNameDisplay } from '@/components/ui';
+import React, { memo, useState, useEffect, useRef } from 'react';
+import { HeroPortrait, PlayerNameDisplay } from '@/components/ui';
 import { OpenInNewTabButton } from '@/components/shared/OpenInNewTabButton';
 import { MovementTrail } from './components/MovementTrail/MovementTrail';
 import { useUnitPositions } from '@/features/player-board/hooks/useUnitPositions';
@@ -14,7 +14,7 @@ import './PlayerBoard.css';
 export interface PlayerBoardProps {
   player: PlayerState;
   heroesData: HeroesData | null;
-  onClose?: () => void;
+  showOpenLink?: boolean;
   className?: string;
 }
 
@@ -27,7 +27,7 @@ interface ActiveTrail {
   startTime: number;
 }
 
-export const PlayerBoard = ({ player, heroesData, onClose, className = '' }: PlayerBoardProps) => {
+export const PlayerBoard = memo(({ player, heroesData, showOpenLink = false, className = '' }: PlayerBoardProps) => {
 
   
   const units = player.units || [];
@@ -206,22 +206,7 @@ export const PlayerBoard = ({ player, heroesData, onClose, className = '' }: Pla
           className="player-board__name"
           matchCount={player.match_count}
         />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {onClose && (
-            <>
-              <OpenInNewTabButton href={`/player-board/${player.account_id}`} />
-              <Button
-                variant="ghost"
-                size="small"
-                onClick={onClose}
-                className="player-board__close-btn"
-                aria-label="Close board"
-              >
-                ×
-              </Button>
-            </>
-          )}
-        </div>
+        {showOpenLink && <OpenInNewTabButton href={`/player-board/${player.account_id}`} />}
       </div>
       
       <div className="player-board__grid-container">
@@ -260,4 +245,4 @@ export const PlayerBoard = ({ player, heroesData, onClose, className = '' }: Pla
       </div>
     </div>
   );
-};
+});

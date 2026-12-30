@@ -17,11 +17,14 @@ export const store = configureStore({
   },
 });
 
-// Persist settings to localStorage on any settings change
+// Persist settings to localStorage, only when they change (match updates arrive several times a second)
+let persistedSettings = store.getState().settings;
 store.subscribe(() => {
-  const state = store.getState();
+  const { settings } = store.getState();
+  if (settings === persistedSettings) return;
+  persistedSettings = settings;
   try {
-    localStorage.setItem('appSettings', JSON.stringify(state.settings));
+    localStorage.setItem('appSettings', JSON.stringify(settings));
   } catch (error) {
     console.error('Failed to persist settings:', error);
   }

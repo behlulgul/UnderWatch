@@ -17,6 +17,7 @@ import type { PlayerState, ScoreboardColumnConfig, Unit } from '@/types';
 import type { HeroesData } from '@/utils/heroHelpers';
 import { getHeroTier } from '@/utils/heroHelpers';
 import './ScoreboardPlayerRow.css';
+import { activateOnKey } from '@/utils/a11y';
 
 export interface ScoreboardPlayerRowProps {
   player: PlayerState;
@@ -30,6 +31,7 @@ export interface ScoreboardPlayerRowProps {
   selectedSynergyKeyword?: number | null;
   onSynergyClick?: (keyword: number | null) => void;
   showSynergyPips?: boolean;
+  isSelf?: boolean;
 }
 
 /**
@@ -76,7 +78,8 @@ export const ScoreboardPlayerRow = memo(({
   onUnitClick,
   selectedSynergyKeyword = null,
   onSynergyClick,
-  showSynergyPips = false
+  showSynergyPips = false,
+  isSelf = false
 }: ScoreboardPlayerRowProps) => {
   const { itemsData } = useItemsData();
   const defaultVisible: ScoreboardColumnConfig = {
@@ -278,6 +281,10 @@ export const ScoreboardPlayerRow = memo(({
                   key={idx} 
                   className={`scoreboard-player-row__unit ${isDimmed ? 'scoreboard-player-row__unit--dimmed' : ''} ${isSelected ? 'scoreboard-player-row__unit--selected' : ''}`}
                   onClick={() => onUnitClick?.(unit.unit_id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={activateOnKey}
+                  aria-pressed={isSelected}
                   style={{ cursor: 'pointer' }}
                 >
                   <HeroPortrait 
@@ -354,6 +361,10 @@ export const ScoreboardPlayerRow = memo(({
                   key={idx} 
                   className={`scoreboard-player-row__unit scoreboard-player-row__unit--bench ${isDimmed ? 'scoreboard-player-row__unit--dimmed' : ''} ${isSelected ? 'scoreboard-player-row__unit--selected' : ''}`}
                   onClick={() => onUnitClick?.(unit.unit_id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={activateOnKey}
+                  aria-pressed={isSelected}
                   style={{ cursor: 'pointer' }}
                 >
                   <HeroPortrait 
@@ -406,8 +417,9 @@ export const ScoreboardPlayerRow = memo(({
 
   return (
     <div 
-      className={`scoreboard-player-row ${className}`}
+      className={`scoreboard-player-row ${isSelf ? 'scoreboard-player-row--self' : ''} ${className}`}
       id={`player-${player.account_id}`}
+      aria-label={isSelf ? 'Your row' : undefined}
     >
       {visibleOrderedColumns.map(renderCell)}
     </div>

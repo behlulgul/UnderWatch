@@ -16,6 +16,7 @@ import {
 import synergyStyles from './data/synergy-styles.json';
 import synergyIconMap from './data/synergy-icon-map.json';
 import './SynergiesCell.css';
+import { activateOnKey } from '@/utils/a11y';
 import './synergy-colors.css';
 
 export interface SynergiesCellProps {
@@ -111,6 +112,7 @@ const SynergiesCell: React.FC<SynergiesCellProps> = ({
     // Toggle: if same keyword clicked, deselect; otherwise select
     onSynergyClick(selectedSynergyKeyword === keyword ? null : keyword);
   };
+  const buttonProps = onSynergyClick ? { role: 'button', tabIndex: 0, onKeyDown: activateOnKey } : {};
 
   return (
     <div className={`synergies-cell ${showPips ? 'synergies-cell--with-pips' : 'synergies-cell--compact'} ${className}`}>
@@ -125,6 +127,7 @@ const SynergiesCell: React.FC<SynergiesCellProps> = ({
             <div 
               key={synergy.keyword} 
               className={`synergies-cell__item ${isSelected ? 'synergies-cell__item--selected' : ''}`}
+              {...buttonProps}
               onClick={() => handleSynergyClick(synergy.keyword)}
               onMouseEnter={() => onSynergyHover?.(synergy.keyword)}
               onMouseLeave={() => onSynergyHover?.(null)}
@@ -145,6 +148,7 @@ const SynergiesCell: React.FC<SynergiesCellProps> = ({
             <div 
               key={synergy.keyword} 
               className={`synergies-cell__item synergies-cell__item--tier-${tier} ${isSelected ? 'synergies-cell__item--selected' : ''}`}
+              {...buttonProps}
               onClick={() => handleSynergyClick(synergy.keyword)}
               onMouseEnter={() => onSynergyHover?.(synergy.keyword)}
               onMouseLeave={() => onSynergyHover?.(null)}

@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/shared';
 import type { ItemData } from '@/utils/itemHelpers';
 import type { ItemsLocalization } from '../../hooks/useItemsLocalization';
 import './ItemTable.css';
+import { activateOnKey } from '@/utils/a11y';
 
 export interface ItemTableProps {
   items: ItemData[];
@@ -196,6 +197,8 @@ export const ItemTable = ({ items, itemsLocalization, className = '' }: ItemTabl
                 key={item.id}
                 className="item-table__row"
                 onClick={() => handleRowClick(item.id)}
+                tabIndex={0}
+                onKeyDown={activateOnKey}
               >
                 <td className="item-table__cell item-table__cell--name">
                   <div className="item-table__name-wrapper">

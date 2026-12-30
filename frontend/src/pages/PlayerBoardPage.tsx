@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMemo, useEffect, useRef, useState } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/PlayerBoard';
 import { EmptyState, NoMatchState } from '@/components/shared';
 import { PlayerNameDisplay } from '@/components/ui';
@@ -11,7 +11,8 @@ import './PlayerBoardPage.css';
 export const PlayerBoardPage = () => {
   const { accountId } = useParams<{ accountId: string }>();
   const navigate = useNavigate();
-  const { currentMatch, players } = useAppSelector((state) => state.match);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
+  const players = useAppSelector((state) => state.match.players);
   const { heroesData } = useHeroesDataContext();
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export const PlayerBoardPage = () => {
   }, [player]);
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate className="player-board-page">
         <div style={{ 
           width: '100%', 
@@ -175,7 +176,7 @@ export const PlayerBoardPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

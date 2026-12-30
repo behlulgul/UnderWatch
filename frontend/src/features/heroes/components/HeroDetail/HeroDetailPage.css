@@ -124,6 +124,13 @@
   align-items: flex-start;
 }
 
+@media (max-width: 768px) {
+  .hero-detail-page__stats-abilities-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .hero-detail-page__stats-section,
 .hero-detail-page__abilities-section {
   flex: 1;

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { SynergyPoolBarChart } from '@/components/charts/SynergyPoolBarChart';
 import { EmptyState, NoMatchState } from '@/components/shared';
 import { useAppSelector } from '@/hooks/redux';
@@ -30,7 +30,7 @@ export const HeroPoolStatsPage = () => {
   }, [heroesData, poolCounts]);
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered={false} className="hero-pool-stats-page">
         <div className="hero-pool-stats-page__container">
           <div className="hero-pool-stats-page__header">
@@ -65,7 +65,7 @@ export const HeroPoolStatsPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

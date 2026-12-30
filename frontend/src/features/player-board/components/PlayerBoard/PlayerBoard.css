@@ -48,16 +48,6 @@
   letter-spacing: 0.5px;
 }
 
-.player-board__close-btn {
-  font-size: 18px;
-  padding: 2px 6px;
-}
-
-.player-board__close-btn:hover {
-  background: rgba(255,255,255,0.1);
-  color: #ff6b6b;
-}
-
 .player-board__grid-container {
   padding: var(--padding);
   position: relative;
@@ -119,19 +109,6 @@
 
 .player-board--large {
   --cell-size: 72px;
-}
-
-/* Responsive sizing */
-@media (max-width: 768px) {
-  .player-board {
-    --cell-size: 50px;
-  }
-}
-
-@media (max-width: 480px) {
-  .player-board {
-    --cell-size: 40px;
-  }
 }
 
 /* Animated units */

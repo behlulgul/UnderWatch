@@ -63,6 +63,22 @@ test('rejects older sequences independently for each public player and the priva
   assert.ok(!third.shopHistory.some((entry) => entry.generationId === 2));
 });
 
+test('an unchanged snapshot keeps state references so memoized views skip re-rendering', () => {
+  const initial = reducer(undefined, updateMatch(packet()));
+  const repeat = packet();
+  repeat.timestamp++;
+  const same = reducer(initial, updateMatch(repeat));
+  for (const key of ['currentMatch', 'currentRound', 'players', 'privatePlayer', 'snapshotWarnings'] as const) {
+    assert.equal(same[key], initial[key], key);
+  }
+  const changed = packet();
+  changed.public_player_states[1] = player(1, 31);
+  changed.timestamp += 2;
+  const next = reducer(same, updateMatch(changed));
+  assert.equal(next.players[0], same.players[0]);
+  assert.notEqual(next.players[1], same.players[1]);
+});
+
 test('rejects older envelopes including late updates from a previous match', () => {
   const initial = reducer(undefined, updateMatch(packet()));
   const old = packet(12, 5);

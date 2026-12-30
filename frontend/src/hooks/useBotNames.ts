@@ -1,34 +1,41 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+
+// Shared by every component that shows a player name.
+let cachedBotNames: Record<string, string> | null = null;
+let pendingBotNames: Promise<Record<string, string>> | null = null;
+
+const loadBotNames = () => {
+  pendingBotNames ??= fetch('/dac_botnames.json')
+    .then(res => res.json())
+    .then((data: Record<string, string>) => {
+      cachedBotNames = data;
+      return data;
+    })
+    .finally(() => {
+      pendingBotNames = null;
+    });
+  return pendingBotNames;
+};
 
 export const useBotNames = () => {
-  const [botNames, setBotNames] = useState<Record<string, string>>({});
-  const [loaded, setLoaded] = useState(false);
+  const [botNames, setBotNames] = useState<Record<string, string>>(cachedBotNames ?? {});
+  const [loaded, setLoaded] = useState(cachedBotNames !== null);
 
   useEffect(() => {
     let cancelled = false;
 
-    // Check localStorage first
-    const cached = localStorage.getItem('botNames');
-    if (cached) {
-      try {
-        const data = JSON.parse(cached);
-        if (!cancelled) {
-          setBotNames(data);
-          setLoaded(true);
-        }
-        return;
-      } catch (err) {
-        console.error('Failed to parse cached bot names:', err);
-      }
+    if (cachedBotNames) {
+      setBotNames(cachedBotNames);
+      setLoaded(true);
+      return;
     }
 
-    // If not in cache, fetch from server
-    fetch('/dac_botnames.json')
-      .then(res => res.json())
+    // Older versions kept a copy here that never refreshed after an app update.
+    localStorage.removeItem('botNames');
+
+    loadBotNames()
       .then(data => {
         if (!cancelled) {
-          // Store in localStorage for future use
-          localStorage.setItem('botNames', JSON.stringify(data));
           setBotNames(data);
           setLoaded(true);
         }
@@ -45,14 +52,14 @@ export const useBotNames = () => {
     };
   }, []);
 
-  const getBotName = (botPersonaName?: string): string | undefined => {
+  const getBotName = useCallback((botPersonaName?: string): string | undefined => {
     if (!botPersonaName) return undefined;
     
     // Remove # prefix if it exists (game sends bot names with # prefix)
     const key = botPersonaName.startsWith('#') ? botPersonaName.slice(1) : botPersonaName;
     
     return botNames[key] || botPersonaName;
-  };
+  }, [botNames]);
 
   return { getBotName, loaded };
 };

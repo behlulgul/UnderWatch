@@ -1,4 +1,4 @@
-import { useState, useEffect, type ComponentType } from 'react';
+import { useState, useEffect, useRef, type ComponentType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -19,7 +19,10 @@ import {
   Gamepad2,
   type LucideProps,
 } from 'lucide-react';
-import { StatusIndicator, PhaseIcon, RoundStatus } from '@/components/ui';
+// Direct imports: the barrel would pull the whole UI kit into the startup bundle.
+import { StatusIndicator } from '@/components/ui/StatusIndicator/StatusIndicator';
+import { PhaseIcon } from '@/components/ui/PhaseIcon/PhaseIcon';
+import { RoundStatus } from '@/components/ui/RoundStatus/RoundStatus';
 import { useAppSelector } from '@/hooks/redux';
 import { useSetupStatus, type GameLinkState } from '@/hooks/useSetupStatus';
 import type { ConnectionStatus } from '@/types';
@@ -88,13 +91,23 @@ export interface NavigationBarProps {
 export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBarProps) => {
   const location = useLocation();
   const { status } = useAppSelector((state) => state.connection);
-  const { currentRound, currentMatch } = useAppSelector((state) => state.match);
+  const currentRound = useAppSelector((state) => state.match.currentRound);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
   const { gameLink } = useSetupStatus();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('navCollapsed') === 'true');
+
+  const linksRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem('navCollapsed', collapsed.toString());
   }, [collapsed]);
+
+  // On phones the links scroll horizontally; keep the current page visible.
+  useEffect(() => {
+    const links = linksRef.current;
+    if (!links || links.scrollWidth <= links.clientWidth) return;
+    links.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [location.pathname]);
 
   const isActive = (path: string) =>
     location.pathname === path ||
@@ -130,7 +143,7 @@ export const NavigationBar = ({ className = '', onSettingsClick }: NavigationBar
         </button>
       </div>
 
-      <div className="navigation-bar__links">
+      <div className="navigation-bar__links" ref={linksRef}>
         {NAV_SECTIONS.map((section) => (
           <div key={section.title} className="navigation-bar__section">
             {!collapsed && <div className="navigation-bar__section-title">{section.title}</div>}

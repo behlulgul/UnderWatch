@@ -1,10 +1,10 @@
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { CombatResults } from '@/features/combat-results';
 import './CombatResultsPage.css';
 
 export const CombatResultsPage = () => {
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate className="combat-results-page" centered={false}>
         <div className="combat-results-page__container">
           <div className="combat-results-page__header">
@@ -15,7 +15,7 @@ export const CombatResultsPage = () => {
           </div>
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

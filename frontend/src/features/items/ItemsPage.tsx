@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { EmptyState } from '@/components/shared';
 import { useItemsData } from '@/hooks/useItemsData';
 import { useItemsLocalization } from './hooks/useItemsLocalization';
@@ -78,7 +78,7 @@ export const ItemsPage = () => {
   const isLoading = !loaded || localizationLoading;
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate className="items-page" centered={false}>
         <div className="items-page__container">
           <div className="items-page__header">
@@ -126,7 +126,7 @@ export const ItemsPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

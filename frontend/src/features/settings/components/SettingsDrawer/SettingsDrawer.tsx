@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui';
 import { useGlobalSettings } from '@/hooks/useSettings';
 import { AppearanceSettings } from './categories/AppearanceSettings';
@@ -58,14 +58,38 @@ export const SettingsDrawer = ({ isOpen, onClose }: SettingsDrawerProps) => {
     }
   }, [resetAll]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <div className="settings-drawer-overlay" onClick={onClose}>
-      <div className="settings-drawer-v2" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="settings-drawer-v2"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="settings-drawer-v2__header">
-          <h2 className="settings-drawer-v2__title">Settings</h2>
+          <h2 className="settings-drawer-v2__title" id="settings-title">Settings</h2>
           <Button aria-label="Close settings" variant="ghost" size="small" onClick={onClose}>
             <X size={18} />
           </Button>

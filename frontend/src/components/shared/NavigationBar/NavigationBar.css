@@ -286,15 +286,65 @@
     height: auto;
     position: relative;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     border-right: none;
     border-bottom: 1px solid var(--border-color);
   }
 
-  .navigation-bar__links {
+  .navigation-bar__header,
+  .navigation-bar--collapsed .navigation-bar__header {
+    flex-direction: row;
+    padding: 6px 8px;
+    min-height: 0;
+  }
+
+  .navigation-bar__brand-text,
+  .navigation-bar__toggle {
+    display: none;
+  }
+
+  /* Status dots, round and settings share the first row with the logo. */
+  .navigation-bar__footer,
+  .navigation-bar--collapsed .navigation-bar__footer {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding: 6px 8px;
+    border-top: none;
+  }
+
+  .navigation-bar__status-group {
+    flex-direction: row;
+    padding: 2px 4px;
+  }
+
+  .navigation-bar__status-label,
+  .navigation-bar__status-value,
+  .navigation-bar__settings-btn .navigation-bar__link-label {
+    display: none;
+  }
+
+  .navigation-bar .navigation-bar__settings-btn {
+    width: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .navigation-bar__links,
+  .navigation-bar--collapsed .navigation-bar__links {
+    order: 1;
+    flex: 1 0 100%;
     flex-direction: row;
     overflow-x: auto;
-    padding: 8px;
+    padding: 6px 8px;
+    gap: 2px;
+  }
+
+  .navigation-bar__link {
+    width: auto;
+    flex-shrink: 0;
   }
 
   .navigation-bar__section {
@@ -302,7 +352,6 @@
   }
 
   .navigation-bar__section-title,
-  .navigation-bar__footer,
   .navigation-bar__link--active::before {
     display: none;
   }

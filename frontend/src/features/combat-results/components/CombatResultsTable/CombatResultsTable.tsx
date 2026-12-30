@@ -20,7 +20,10 @@ export const CombatResultsTable = ({
   className = '' 
 }: CombatResultsTableProps) => {
   const dispatch = useAppDispatch();
-  const { currentRound, combatDisplayMode } = useAppSelector((state) => state.match);
+  const currentRound = useAppSelector((state) => state.match.currentRound);
+  const combatDisplayMode = useAppSelector((state) => state.match.combatDisplayMode);
+  const selfAccountId = useAppSelector((state) => state.match.privatePlayerAccountId);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(null);
   const [hoveredPlayerId, setHoveredPlayerId] = useState<number | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ roundNumber: number; accountId: number } | null>(null);
@@ -293,6 +296,15 @@ export const CombatResultsTable = ({
         }
       });
     }
+  }, [currentRound?.round_number]);
+
+  // Keep the current round column visible on narrow screens and late in a match.
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const current = wrapper?.querySelector<HTMLElement>('.combat-results-table__header-cell--current');
+    if (!wrapper || !current) return;
+    const hiddenRight = current.offsetLeft + current.offsetWidth - wrapper.clientWidth;
+    if (hiddenRight > wrapper.scrollLeft) wrapper.scrollLeft = hiddenRight + current.offsetWidth;
   }, [currentRound?.round_number]);
 
   // Helper to get player HP for sorting
@@ -630,7 +642,7 @@ export const CombatResultsTable = ({
         )}
       </div>
 
-      <div className="combat-results-table__wrapper">
+      <div className="combat-results-table__wrapper" ref={wrapperRef}>
         <table className="combat-results-table__table">
           <thead>
             <tr>
@@ -670,7 +682,7 @@ export const CombatResultsTable = ({
                 : player.account_id!;
               
               return (
-                <tr key={displayAccountId} className="combat-results-table__row">
+                <tr key={displayAccountId} className={`combat-results-table__row ${accountId === selfAccountId ? 'combat-results-table__row--self' : ''}`}>
                   <td 
                     className={`combat-results-table__cell combat-results-table__cell--player ${
                       hoveredPlayerId === accountId ? 'combat-results-table__cell--player-hovered' : ''

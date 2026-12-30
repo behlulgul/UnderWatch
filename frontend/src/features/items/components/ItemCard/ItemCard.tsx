@@ -5,6 +5,7 @@ import { getTierColor } from '@/utils/tierColors';
 import type { ItemData } from '@/utils/itemHelpers';
 import type { ItemsLocalization } from '../../hooks/useItemsLocalization';
 import './ItemCard.css';
+import { activateOnKey } from '@/utils/a11y';
 
 export interface ItemCardProps {
   item: ItemData;
@@ -37,6 +38,9 @@ export const ItemCard = ({ item, itemsLocalization, className = '' }: ItemCardPr
     <div
       className={`item-card ${className}`}
       onClick={handleClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={activateOnKey}
       style={{
         borderColor: tierColor,
       }}

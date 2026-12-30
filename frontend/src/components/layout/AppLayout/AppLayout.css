@@ -1,6 +1,8 @@
 .app-layout {
   --nav-width-expanded: 232px;
   --nav-width-collapsed: 68px;
+  /* Full-bleed pages cancel this with a matching negative margin. */
+  --page-pad-x: 2rem;
   display: flex;
   min-height: 100vh;
   overflow-x: hidden;
@@ -26,15 +28,22 @@
 
 .app-layout__content {
   flex: 1;
-  padding: 1.25rem 2rem 2rem;
+  padding: 1.25rem var(--page-pad-x) 2rem;
   overflow-y: auto;
   overflow-x: hidden;
   max-width: 100%;
 }
 
+.app-layout__loading {
+  padding: 3rem 1rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 768px) {
   .app-layout {
     flex-direction: column;
+    --page-pad-x: 1rem;
   }
 
   .app-layout__main {

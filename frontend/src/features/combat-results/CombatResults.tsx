@@ -1,13 +1,15 @@
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import { useAppSelector, useAppDispatch } from '@/hooks/redux';
 import { apiService } from '@/services/api';
 import { setCombatHistory } from '@/store/matchSlice';
 import { CombatResultsTable } from './components/CombatResultsTable/CombatResultsTable';
 import { EmptyState, NoMatchState } from '@/components/shared';
 
-export const CombatResults = () => {
+export const CombatResults = memo(() => {
   const dispatch = useAppDispatch();
-  const { currentMatch, players, combatHistory } = useAppSelector((state) => state.match);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
+  const players = useAppSelector((state) => state.match.players);
+  const combatHistory = useAppSelector((state) => state.match.combatHistory);
 
   // Fetch combat history on mount or when match changes
   useEffect(() => {
@@ -50,7 +52,7 @@ export const CombatResults = () => {
       )}
     </div>
   );
-};
+});
 
 
 

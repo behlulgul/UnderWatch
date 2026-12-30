@@ -1,5 +1,6 @@
 import { Text } from '@/components/ui';
 import './SortableHeader.css';
+import { activateOnKey } from '@/utils/a11y';
 
 export interface SortableHeaderProps {
   label: string;
@@ -25,6 +26,9 @@ export const SortableHeader = ({
     <div 
       className={`sortable-header ${isActive ? 'sortable-header--active' : ''} ${className}`}
       onClick={() => onSort(field)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={activateOnKey}
     >
       <Text variant="label" className="sortable-header__label">
         {label} {isActive && arrow}

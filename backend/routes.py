@@ -7,8 +7,8 @@ from flask import request, jsonify, send_from_directory
 from flask_socketio import emit
 from datetime import datetime
 import json
-from .game_state import match_state, db, db_write_queue, connected_clients, stats, abandon_match, emit_realtime_update
-from .gsi_handler import process_gsi_data
+from .game_state import match_state, db, db_write_queue, connected_clients, stats, data_lock, abandon_match, emit_realtime_update
+from .gsi_handler import gsi_queue
 from .config import app, socketio, PRODUCTION, FRONTEND_BUILD_DIR, GSI_HOST, GSI_PORT
 from .change_detector import change_detector
 from .gsi_setup import get_setup_status, install_gsi_config
@@ -25,9 +25,19 @@ if PRODUCTION and FRONTEND_BUILD_DIR and os.path.exists(FRONTEND_BUILD_DIR):
     def serve_react_route(error):
         """Let React Router handle any unknown non-API page (e.g. /heroes/123 on refresh)."""
         path = request.path
-        if request.method == 'GET' and not path.startswith(('/api/', '/socket.io', '/upload')):
+        if request.method == 'GET' and not path.startswith(('/api/', '/socket.io', '/upload', '/assets/', '/icons/')):
             return send_from_directory(app.static_folder, 'index.html')
         return jsonify({'status': 'error', 'message': 'Not found'}), 404
+
+    @app.after_request
+    def set_cache_headers(response):
+        """Vite asset names are content-hashed, so they never change; icons change only with app updates."""
+        if response.status_code in (200, 206, 304):
+            if request.path.startswith('/assets/'):
+                response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+            elif request.path.startswith('/icons/'):
+                response.headers['Cache-Control'] = 'public, max-age=86400'
+        return response
 
 
 @app.route('/api/setup/status')
@@ -479,8 +489,8 @@ def receive_gsi_data():
         if gsi_payload:
             if stats['total_updates'] == 0:
                 print(f"[GSI] First data received from {request.remote_addr}")
-            # Process in background to not block game (SocketIO-compatible)
-            socketio.start_background_task(process_gsi_data, gsi_payload)
+            # Process in background to not block the game
+            gsi_queue.put(gsi_payload)
         else:
             print(f"[DEBUG] Received empty or non-JSON GSI data (Content-Type: {request.content_type})")
         
@@ -506,9 +516,10 @@ def handle_connect():
     emit('connection_response', {'status': 'connected'})
     
     # If there's an active match, send current game state immediately
-    if match_state.match_id:
-        print(f'[WebSocket] Sending current game state to new client: {match_state.match_id}')
-        emit_realtime_update()
+    with data_lock:
+        if match_state.match_id:
+            print(f'[WebSocket] Sending current game state to new client: {match_state.match_id}')
+            emit_realtime_update(to=request.sid)
 
 
 @socketio.on('disconnect')

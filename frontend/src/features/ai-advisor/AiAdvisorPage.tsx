@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useRef, useEffect, type Dispatch, type SetStateAction } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { EmptyState, NoMatchState } from '@/components/shared';
 import { HeroPortrait, SynergyDisplay } from '@/components/ui';
 import { useAppSelector } from '@/hooks/redux';
@@ -114,7 +114,7 @@ export const AiAdvisorPage = () => {
   };
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered={false} className="ai-advisor-page">
         <div className="ai-advisor-page__container">
           <div className="ai-advisor-page__header">
@@ -183,7 +183,7 @@ export const AiAdvisorPage = () => {
           {tab === 'analytics' && <AdvisorAnalytics engine={engine} journal={journal} />}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

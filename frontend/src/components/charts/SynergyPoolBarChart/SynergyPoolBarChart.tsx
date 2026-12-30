@@ -119,8 +119,8 @@ export const SynergyPoolBarChart = ({
                     brightColor={visual.brightColor}
                   />
                 </div>
-                <div className="synergy-pool-bar-chart__label-text">
-                  {stat.remainingPool} / {stat.totalPool}
+                <div className="synergy-pool-bar-chart__label-text" title={`${stat.synergyName}: ${stat.remainingPool} of ${stat.totalPool} left`}>
+                  {stat.remainingPool}/{stat.totalPool}
                 </div>
               </div>
             </div>

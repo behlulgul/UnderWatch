@@ -2,7 +2,9 @@
 GSI Handler - GSI data processing and database writer
 Handles incoming GSI payloads and delegates to game_state for processing
 """
+import traceback
 from datetime import datetime
+from queue import Queue
 from .game_state import (
     match_state, db, stats, db_write_queue, data_lock,
     process_and_store_gsi_public_player_state, process_and_store_gsi_private_player_state,
@@ -14,6 +16,19 @@ from .config import socketio, log_verbose
 from .change_detector import change_detector
 
 DB_COMMIT_BATCH = 200
+
+# Payloads are processed by one worker, in arrival order: a thread per request could apply a newer
+# state first, which drops the older one (and its change events) as stale.
+gsi_queue = Queue()
+
+
+def gsi_worker():
+    while True:
+        payload = gsi_queue.get()
+        try:
+            process_gsi_data(payload)
+        except Exception:
+            traceback.print_exc()
 
 
 def db_writer_worker():
@@ -101,7 +116,6 @@ def db_writer_worker():
                 db.conn.rollback()
             except:
                 pass  # Ignore rollback errors
-            import traceback
             traceback.print_exc()
 
 

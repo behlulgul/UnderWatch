@@ -76,12 +76,22 @@
 .dashboard__player-boards-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(2, 1fr);
   gap: 16px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
-  min-height: 600px;
+}
+
+/* Size each scaled board by its own aspect ratio so rows don't leave large gaps. */
+.dashboard__player-boards-grid .dashboard__player-board-scaler {
+  aspect-ratio: 704 / 500;
+  height: auto !important;
+  max-height: none !important;
+  min-width: 0;
+}
+
+.dashboard__player-board .player-board__name .player-name-display {
+  font-size: 24px;
 }
 
 .dashboard__player-board {
@@ -104,19 +114,21 @@
 @media (max-width: 1200px) {
   .dashboard__player-boards-grid {
     grid-template-columns: repeat(2, 1fr);
-    grid-template-rows: repeat(4, auto);
   }
 }
 
 @media (max-width: 768px) {
   .dashboard {
-    padding: 16px;
-    gap: 24px;
+    padding: 0;
+    gap: 16px;
+  }
+
+  .dashboard__section {
+    padding: 12px;
   }
 
   .dashboard__player-boards-grid {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(8, auto);
   }
 }
 

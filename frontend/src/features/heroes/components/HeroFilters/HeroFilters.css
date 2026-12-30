@@ -105,7 +105,7 @@
   padding: 4px 8px;
   border: 1px solid var(--border-color, #3a3a3e);
   background: transparent;
-  color: rgba(128, 128, 128, 0.3);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: bold;
   cursor: pointer;
@@ -145,7 +145,7 @@
   height: 48px;
   border: none;
   background: transparent;
-  color: rgba(128, 128, 128, 0.2);
+  color: var(--text-muted);
   font-size: 18px;
   font-weight: bold;
   cursor: pointer;
@@ -157,7 +157,7 @@
 
 .hero-filters__rank-button:hover {
   background: rgba(128, 128, 128, 0.05);
-  color: rgba(128, 128, 128, 0.4);
+  color: var(--text-secondary);
 }
 
 .hero-filters__rank-button--active {
@@ -184,7 +184,7 @@
   height: 48px;
   border: none;
   background: transparent;
-  color: rgba(128, 128, 128, 0.2);
+  color: var(--text-muted);
   font-size: 20px;
   font-weight: bold;
   cursor: pointer;
@@ -226,12 +226,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.3;
+  opacity: 0.55;
 }
 
 .hero-filters__synergy-button:hover {
   background: rgba(128, 128, 128, 0.05);
-  opacity: 0.5;
+  opacity: 0.8;
 }
 
 .hero-filters__synergy-button--active {

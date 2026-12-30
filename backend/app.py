@@ -7,7 +7,7 @@ import threading
 from signal import signal, SIGINT, SIGTERM
 from .config import app, socketio, GSI_HOST, GSI_PORT, DEBUG, PRODUCTION
 from .game_state import db, db_write_queue
-from .gsi_handler import db_writer_worker
+from .gsi_handler import db_writer_worker, gsi_worker
 
 # Import routes to register HTTP and WebSocket handlers
 from . import routes
@@ -62,6 +62,7 @@ def run(on_ready=None):
         db_thread = threading.Thread(target=db_writer_worker, daemon=True)
         db_thread.start()
         print("[DB Writer] Background thread started")
+        threading.Thread(target=gsi_worker, daemon=True).start()
 
         if on_ready:
             threading.Thread(target=on_ready, daemon=True).start()

@@ -172,7 +172,7 @@
   width: 180px;
   position: sticky;
   left: 0;
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, white 3%, var(--secondary-color));
   z-index: 11;
 }
 
@@ -219,7 +219,28 @@
 }
 
 .combat-results-table__row:hover .combat-results-table__cell--player {
-  background: rgba(255, 255, 255, 0.02);
+  background: color-mix(in srgb, white 3%, var(--secondary-color));
+}
+
+.combat-results-table__row--self .combat-results-table__cell--player {
+  background: var(--self-row-color);
+  box-shadow: inset 4px 0 0 var(--brand);
+}
+
+@media (max-width: 768px) {
+  .combat-results-table__header-cell--player,
+  .combat-results-table__cell--player {
+    width: 110px;
+    padding-left: 8px;
+  }
+
+  .combat-results-table__cell--player .player-name-display {
+    font-size: 1rem;
+  }
+
+  .combat-results-table__cell--player .player-name-display + * {
+    display: none;
+  }
 }
 
 .combat-results-table__cell--player-hovered {

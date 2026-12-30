@@ -1,10 +1,11 @@
-import { useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { ScoreboardHeader } from '@/features/scoreboard/components/ScoreboardHeader/ScoreboardHeader';
 import { ScoreboardPlayerRow } from '@/features/scoreboard/components/ScoreboardPlayerRow/ScoreboardPlayerRow';
 import { ScoreboardSettings } from '@/features/scoreboard/components/ScoreboardSettings/ScoreboardSettings';
 import { SynergyToolbar } from '@/features/scoreboard/components/SynergyToolbar';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
+import { useAppSelector } from '@/hooks/redux';
 import { useScoreboardSettings } from '@/features/scoreboard/hooks/useScoreboardSettings';
 import { selectShowSynergyPips, updateShowSynergyPips } from '@/store/settingsSlice';
 import { isSynergyActive } from '@/components/ui/SynergyDisplay/utils';
@@ -22,7 +23,7 @@ export interface ScoreboardTableProps {
   onSynergyClick: (keyword: number | null) => void;
 }
 
-export const ScoreboardTable = ({ 
+export const ScoreboardTable = memo(({ 
   players,
   widgetId,
   className = '',
@@ -38,6 +39,7 @@ export const ScoreboardTable = ({
   // Get global synergy pips setting
   const dispatch = useDispatch();
   const showSynergyPips = useSelector(selectShowSynergyPips);
+  const selfAccountId = useAppSelector((state) => state.match.privatePlayerAccountId);
   
   const handleShowSynergyPipsChange = (show: boolean) => {
     dispatch(updateShowSynergyPips(show));
@@ -192,11 +194,12 @@ export const ScoreboardTable = ({
               selectedSynergyKeyword={selectedSynergyKeyword}
               onSynergyClick={onSynergyClick}
               showSynergyPips={showSynergyPips}
+              isSelf={player.account_id === selfAccountId}
             />
           );
         })}
       </div>
     </div>
   );
-};
+});
 

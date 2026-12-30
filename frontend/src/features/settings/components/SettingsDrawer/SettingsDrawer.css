@@ -162,6 +162,7 @@
     overflow-x: auto;
     border-right: none;
     border-bottom: 2px solid var(--border-color);
+    flex-shrink: 0;
   }
 
   .settings-drawer-v2__nav-item {

@@ -1,6 +1,7 @@
 import { Badge, Button, DurationDisplay } from '@/components/ui';
 import type { ApiMatch } from '@/types';
 import './MatchesTableRow.css';
+import { activateOnKey } from '@/utils/a11y';
 
 export interface MatchesTableRowProps {
   match: ApiMatch;
@@ -29,6 +30,8 @@ export const MatchesTableRow = ({
     <tr 
       className={`matches-table-row ${isSelected ? 'matches-table-row--selected' : ''} ${className}`}
       onClick={onClick}
+      tabIndex={0}
+      onKeyDown={activateOnKey}
     >
       <td className="matches-table-row__date">
         {started.toLocaleDateString()}

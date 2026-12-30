@@ -302,6 +302,8 @@ npm run build
 
 This creates an optimized production build in `frontend/dist/` that Flask can serve.
 
+The build leaves out `public/` art that no screen loads (`icons/portraits`, `icons/synergyicons`, and full-size `icons/items` except the contraptions) to keep the packaged EXE small. If you start using one of these, update `pruneUnusedAssets` in `frontend/vite.config.ts`.
+
 ### Environment Variables
 
 All environment variables can be set in a `.env` file in the project root (see `.env.example`).

@@ -5,6 +5,7 @@ import synergyStyles from '@/components/ui/SynergyDisplay/data/synergy-styles.js
 import synergyIconMap from '@/components/ui/SynergyDisplay/data/synergy-icon-map.json';
 import type { HeroesData, HeroData } from '@/utils/heroHelpers';
 import './HeroItem.css';
+import { activateOnKey } from '@/utils/a11y';
 import { getHeroName } from '@/utils/heroHelpers';
 
 export interface HeroItemProps {
@@ -73,6 +74,9 @@ export const HeroItem = ({
     <div
       className={`hero-item ${className}`}
       onClick={() => onHeroClick(hero.id)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={activateOnKey}
       draggable
       onDragStart={handleDragStart}
       style={{

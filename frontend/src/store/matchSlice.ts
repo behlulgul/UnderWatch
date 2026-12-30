@@ -52,7 +52,8 @@ const matchSlice = createSlice({
     updateMatch: (state, action: PayloadAction<MatchData>) => {
       const payload = action.payload;
       const matchIdChanged = state.currentMatch?.match_id != null && payload.match.match_id !== state.currentMatch.match_id;
-      state.snapshotWarnings = [];
+      // Unchanged values keep their reference so memoized components skip re-rendering.
+      if (state.snapshotWarnings.length) state.snapshotWarnings = [];
       if (state.lastUpdate !== null && payload.timestamp < state.lastUpdate) {
         state.snapshotWarnings = ['Ignored an older match update.'];
         return;
@@ -72,15 +73,25 @@ const matchSlice = createSlice({
         if (previous && Number.isInteger(previous.sequence_number) && incoming.sequence_number === previous.sequence_number) return previous;
         return incoming;
       };
-      state.currentMatch = payload.match;
-      state.players = payload.public_player_states.map((player) =>
+      const current = state.currentMatch;
+      if (!current || current.match_id !== payload.match.match_id || current.started_at !== payload.match.started_at ||
+          current.player_count !== payload.match.player_count) {
+        state.currentMatch = payload.match;
+      }
+      const nextPlayers = payload.public_player_states.map((player) =>
         accept(player, previousPlayers.find((p) => p.player_slot === player.player_slot), `player ${player.player_slot}`));
+      if (nextPlayers.length !== state.players.length || nextPlayers.some((player, i) => player !== state.players[i])) {
+        state.players = nextPlayers;
+      }
       state.privatePlayer = payload.private_player_state
         ? accept(payload.private_player_state,
           previousPrivate?.player_slot === payload.private_player_state.player_slot ? previousPrivate : null, 'shop')
         : null;
       state.privatePlayerAccountId = payload.private_player_account_id ?? null;
-      state.currentRound = payload.current_round;
+      if (state.currentRound.round_number !== payload.current_round.round_number ||
+          state.currentRound.round_phase !== payload.current_round.round_phase) {
+        state.currentRound = payload.current_round;
+      }
       state.lastUpdate = payload.timestamp;
       state.snapshotRevision++;
 

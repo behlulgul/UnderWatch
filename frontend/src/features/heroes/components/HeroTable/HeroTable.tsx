@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/shared';
 import type { HeroData } from '@/utils/heroHelpers';
 import type { HeroesData } from '@/utils/heroHelpers';
 import './HeroTable.css';
+import { activateOnKey } from '@/utils/a11y';
 import '@/components/ui/SynergyDisplay/synergy-colors.css';
 import { getHeroName } from '@/utils/heroHelpers';
 
@@ -256,6 +257,8 @@ export const HeroTable = ({ heroes, heroesData, selectedRank = 0, className = ''
                 key={hero.id}
                 className="hero-table__row"
                 onClick={() => handleRowClick(hero.id)}
+                tabIndex={0}
+                onKeyDown={activateOnKey}
               >
                 <td className="hero-table__cell hero-table__cell--portrait-name">
                   <div className="hero-table__portrait-name-wrapper">

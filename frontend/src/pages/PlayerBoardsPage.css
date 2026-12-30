@@ -1,10 +1,10 @@
 .player-boards-page {
   height: 100%;
   padding: 0 !important;
-  margin: -1rem -2rem !important;
+  margin: -1rem calc(-1 * var(--page-pad-x)) !important;
   overflow: hidden;
   min-height: 0;
-  width: calc(100% + 4rem); /* Compensate for negative margin to fill full width */
+  width: calc(100% + 2 * var(--page-pad-x)); /* Compensate for negative margin to fill full width */
   max-width: none;
 }
 
@@ -91,5 +91,20 @@
 .player-boards-page__grid-item > * {
   width: 100%;
   height: 100%;
+}
+
+/* Names are scaled down with the board, so start larger. */
+.player-boards-page .player-board__name .player-name-display {
+  font-size: 24px;
+}
+
+@media (max-width: 768px) {
+  .player-boards-page__controls {
+    display: none;
+  }
+
+  .player-boards-page__grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 

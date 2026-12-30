@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/PlayerBoard';
 import { EmptyState, NoMatchState } from '@/components/shared';
 import { Button } from '@/components/ui';
@@ -14,7 +14,8 @@ const MIN_BOARDS_PER_ROW = 1;
 const MAX_BOARDS_PER_ROW = 8;
 
 export const PlayerBoardsPage = () => {
-  const { currentMatch, players } = useAppSelector((state) => state.match);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
+  const players = useAppSelector((state) => state.match.players);
   const { heroesData } = useHeroesDataContext();
   
   // Load boards per row from localStorage
@@ -54,7 +55,7 @@ export const PlayerBoardsPage = () => {
   }, [players]);
   
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate className="player-boards-page" centered={false}>
         <div className="player-boards-page__container">
           <div className="player-boards-page__header">
@@ -102,9 +103,7 @@ export const PlayerBoardsPage = () => {
                     <PlayerBoard
                       player={player}
                       heroesData={heroesData}
-                      onClose={() => {
-                        // No-op: Individual boards don't need close functionality in this view
-                      }}
+                      showOpenLink
                     />
                   </PlayerBoardScaler>
                 </div>
@@ -113,7 +112,7 @@ export const PlayerBoardsPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

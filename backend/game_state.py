@@ -407,8 +407,12 @@ def process_and_store_gsi_private_player_state(gsi_private_player_state: Dict, t
     return processed_private_player_state
 
 
-def emit_realtime_update():
-    """Emit real-time update directly from in-memory game state."""
+def emit_realtime_update(to: Optional[str] = None):
+    """Emit real-time update directly from in-memory game state.
+
+    With `to`, only that client gets the snapshot and pending combat results stay queued for the
+    broadcast (the new client loads combat history over the API).
+    """
     if not match_state.match_id or len(connected_clients) == 0:
         return
     
@@ -430,7 +434,7 @@ def emit_realtime_update():
     }
     
     # Add combat results if there are new combats
-    if match_state.new_combats_this_update:
+    if to is None and match_state.new_combats_this_update:
         # Convert to JSON-serializable format (account_id as string key for JSON)
         combat_results = {}
         for acc_id, combats in match_state.new_combats_this_update.items():
@@ -439,8 +443,7 @@ def emit_realtime_update():
         # Clear after adding to payload
         match_state.new_combats_this_update = {}
     
-    # Emit immediately - broadcast to ALL connected clients!
-    socketio.emit('match_update', update_data, to=None)
+    socketio.emit('match_update', update_data, to=to)
 
 
 # ==========================================

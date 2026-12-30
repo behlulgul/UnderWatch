@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { HeroPortrait, SynergyIcon } from '@/components/ui';
 import { EmptyState } from '@/components/shared';
 import { getSynergyNameByKeyword } from '@/components/ui/SynergyDisplay/utils';
@@ -10,6 +10,7 @@ import type { PrivatePlayerState, PlayerState, Unit } from '@/types';
 import type { HeroesData } from '@/utils/heroHelpers';
 import { calculatePoolCounts } from '@/utils/poolCalculator';
 import './ShopDisplay.css';
+import { activateOnKey } from '@/utils/a11y';
 import { getHeroNameById } from '@/utils/heroHelpers';
 
 export interface OwnedUpgradeState {
@@ -127,7 +128,7 @@ function buildOwnedUpgradeMap(units: Unit[] | undefined): Map<number, OwnedUpgra
   return map;
 }
 
-export const ShopDisplay = ({
+export const ShopDisplay = memo(({
   privatePlayer,
   players,
   privatePlayerAccountId = null,
@@ -240,6 +241,9 @@ export const ShopDisplay = ({
                   isEmpty ? 'shop-display__slot--empty' : ''
                 } ${ownedCount > 0 ? 'shop-display__slot--owned' : ''} ${wouldUpgrade ? 'shop-display__slot--upgrade' : ''}`}
                 onClick={() => !isEmpty && onUnitClick?.(unitId)}
+                role={isEmpty ? undefined : 'button'}
+                tabIndex={isEmpty ? undefined : 0}
+                onKeyDown={activateOnKey}
                 style={{ borderColor: isEmpty ? undefined : tierColor }}
                 title={slotTitle}
                 aria-label={slotTitle}
@@ -304,4 +308,4 @@ export const ShopDisplay = ({
       </div>
     </div>
   );
-};
+});

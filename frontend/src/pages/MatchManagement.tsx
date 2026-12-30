@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useAppDispatch } from '@/hooks/redux';
 import { setMatches, setMatchesLoading, setMatchesError } from '@/store/matchesSlice';
 import { apiService } from '@/services/api';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { MatchesContainer } from '@/features/match-management';
 import './MatchManagement.css';
 
@@ -27,7 +27,7 @@ export const MatchManagement = () => {
   };
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered={false} className="match-management-page">
         <div className="match-management-page__container">
           <div className="match-management-page__header">
@@ -38,7 +38,7 @@ export const MatchManagement = () => {
           </div>
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

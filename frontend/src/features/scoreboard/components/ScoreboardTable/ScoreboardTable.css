@@ -2,12 +2,94 @@
   background-color: var(--primary-color);
   border-radius: var(--radius);
   font-family: var(--font-display);
-  overflow: hidden;
   box-shadow: 0 6px 24px rgba(0,0,0,0.25);
   width: fit-content;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+}
+
+/* Keep rank and name in view while scrolling wide columns. `clip` (not `hidden`) keeps sticky working. */
+.scoreboard-table,
+.scoreboard-table .scoreboard-table__players {
+  overflow: clip;
+}
+
+.scoreboard-table .scoreboard-player-row__place,
+.scoreboard-table .scoreboard-player-row__player-name,
+.scoreboard-table .scoreboard-header__col--place,
+.scoreboard-table .scoreboard-header__col--player-name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  align-self: stretch;
+  background: inherit;
+}
+
+.scoreboard-table .scoreboard-player-row__place + .scoreboard-player-row__player-name,
+.scoreboard-table .scoreboard-header__col--place + .scoreboard-header__col--player-name {
+  left: var(--width-place);
+}
+
+/* Your own row */
+.scoreboard-table .scoreboard-player-row--self {
+  background: var(--self-row-color);
+}
+
+.scoreboard-table .scoreboard-player-row--self .scoreboard-player-row__place {
+  box-shadow: inset 4px 0 0 var(--brand);
+}
+
+.scoreboard-table .scoreboard-header__col--networth {
+  white-space: nowrap;
+}
+
+@media (max-width: 1600px) {
+  .scoreboard-table .scoreboard-header {
+    font-size: 11px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .scoreboard-table .scoreboard-header__col * {
+    font-size: inherit;
+    letter-spacing: inherit;
+  }
+
+  :root {
+    --width-place: 40px;
+    --width-player-name: 150px;
+    --width-level: 60px;
+    --width-gold: 64px;
+    --width-streak: 60px;
+    --width-health: 92px;
+    --width-record: 72px;
+    --width-networth: 92px;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --width-place: 28px;
+    --width-player-name: 92px;
+    --width-level: 54px;
+    --width-gold: 58px;
+    --width-streak: 48px;
+    --width-health: 76px;
+  }
+
+  .scoreboard-table .scoreboard-player-row__player-name .player-name-display {
+    font-size: 1rem;
+  }
+
+  .scoreboard-table .scoreboard-player-row__player-name .player-name-display-wrapper {
+    min-width: 0;
+  }
+
+  /* The match-count chip doesn't fit beside names on phones. */
+  .scoreboard-table .scoreboard-player-row__player-name .player-name-display + * {
+    display: none;
+  }
 }
 
 .scoreboard-table__controls {

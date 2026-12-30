@@ -9,6 +9,7 @@ import type { HeroData } from '@/utils/heroHelpers';
 import type { HeroesData } from '@/utils/heroHelpers';
 import { getHeroName } from '@/utils/heroHelpers';
 import './HeroCard.css';
+import { activateOnKey } from '@/utils/a11y';
 import '@/components/ui/SynergyDisplay/synergy-colors.css';
 
 export interface HeroCardProps {
@@ -78,6 +79,9 @@ export const HeroCard = ({ hero, heroesData, className = '' }: HeroCardProps) =>
     <div
       className={`hero-card ${className}`}
       onClick={handleClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={activateOnKey}
       style={{
         borderColor: tierColor,
       }}

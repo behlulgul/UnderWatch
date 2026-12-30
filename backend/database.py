@@ -111,6 +111,12 @@ class UnderlordsDatabaseManager:
         self.migrate_add_round_columns()
         self.migrate_rename_items_column()
         self.migrate_add_build_meta_column()
+        # After the migrations, which may rebuild the table. Keeps the match list fast as history grows.
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_public_snapshots_final_place "
+            "ON public_player_snapshots(match_id, account_id, timestamp) WHERE final_place > 0"
+        )
+        self.conn.commit()
     
     def create_tables(self) -> None:
         """Create all necessary tables."""

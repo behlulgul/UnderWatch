@@ -38,10 +38,10 @@
   top: 0;
   left: 0;
   right: 0;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: bold;
   text-transform: uppercase;
-  letter-spacing: 0.3px;
+  letter-spacing: 0;
   color: var(--text-color);
   text-align: center;
   white-space: normal;

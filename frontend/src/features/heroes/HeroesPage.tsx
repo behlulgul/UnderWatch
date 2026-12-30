@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { EmptyState } from '@/components/shared';
 import { useHeroesDataContext } from '@/contexts/HeroesDataContext';
 import { HeroFilters } from './components/HeroFilters/HeroFilters';
@@ -89,7 +89,7 @@ export const HeroesPage = () => {
   };
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered={false} className="heroes-page">
         <div className="heroes-page__container">
           <div className="heroes-page__header">
@@ -146,7 +146,7 @@ export const HeroesPage = () => {
           )}
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

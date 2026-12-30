@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { MainContentTemplate } from '@/components/layout';
 import { HeroSelectionPanel } from '@/features/build-creator/components/HeroSelectionPanel/HeroSelectionPanel';
 import { EditablePlayerBoard } from '@/features/build-creator/components/EditablePlayerBoard/EditablePlayerBoard';
 import { BuildManager } from '@/features/build-creator/components/BuildManager/BuildManager';
@@ -12,9 +12,25 @@ import { SynergiesCell } from '@/components/ui/SynergyDisplay';
 import type { Build, BuildUnit } from '@/types';
 import './BuildCreatorPage.css';
 
+// Editable board's natural width: 8 × 80px cells, gaps, padding and border.
+const BOARD_WIDTH = 704;
+
 export const BuildCreatorPage = () => {
   const location = useLocation();
   const { heroesData } = useHeroesDataContext();
+  const centerRef = useRef<HTMLDivElement>(null);
+  const [boardZoom, setBoardZoom] = useState(1);
+
+  // Shrink the board to fit narrow panels instead of clipping it.
+  useEffect(() => {
+    const panel = centerRef.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setBoardZoom(Math.min(1, entry.contentRect.width / BOARD_WIDTH));
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
   const [currentBuild, setCurrentBuild] = useState<Build | null>(null);
   const [selectedUnit, setSelectedUnit] = useState<BuildUnit | null>(null);
   // Track board state separately from build - allows free editing
@@ -217,7 +233,7 @@ export const BuildCreatorPage = () => {
   }, [buildUnits, heroesData]);
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered={false} className="build-creator-page">
         <div className="build-creator-page__container">
           <div className="build-creator-page__header">
@@ -234,16 +250,18 @@ export const BuildCreatorPage = () => {
             </div>
 
             {/* Center panel: Editable board */}
-            <div className="build-creator-page__center-panel">
-              <EditablePlayerBoard
-                units={buildUnits}
-                heroesData={heroesData}
-                onUnitsChange={handleUnitsChange}
-                onUnitSelect={handleUnitSelect}
-                selectedUnitId={selectedUnit?.unit_id || null}
-                onClearBoard={handleClearBoard}
-                hoveredSynergyKeyword={hoveredSynergyKeyword}
-              />
+            <div className="build-creator-page__center-panel" ref={centerRef}>
+              <div style={{ zoom: boardZoom }}>
+                <EditablePlayerBoard
+                  units={buildUnits}
+                  heroesData={heroesData}
+                  onUnitsChange={handleUnitsChange}
+                  onUnitSelect={handleUnitSelect}
+                  selectedUnitId={selectedUnit?.unit_id || null}
+                  onClearBoard={handleClearBoard}
+                  hoveredSynergyKeyword={hoveredSynergyKeyword}
+                />
+              </div>
 
               {/* Unit details panel */}
               {selectedUnit && (
@@ -320,7 +338,7 @@ export const BuildCreatorPage = () => {
           </div>
         </div>
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };
 

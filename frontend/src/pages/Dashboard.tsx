@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { AppLayout, MainContentTemplate } from '@/components/layout';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { MainContentTemplate } from '@/components/layout';
 import { ScoreboardTable } from '@/features/scoreboard/components/ScoreboardTable/ScoreboardTable';
 import { PlayerBoard } from '@/features/player-board/components/PlayerBoard/PlayerBoard';
 /* import { UnitChanges } from '@/features/unit-changes/UnitChanges'; */
@@ -17,7 +17,11 @@ import { PlayerBoardScaler } from './PlayerBoardScaler';
 import './Dashboard.css';
 
 export const Dashboard = () => {
-  const { currentMatch, currentRound, players, privatePlayer, privatePlayerAccountId } = useAppSelector((state) => state.match);
+  const currentMatch = useAppSelector((state) => state.match.currentMatch);
+  const currentRound = useAppSelector((state) => state.match.currentRound);
+  const players = useAppSelector((state) => state.match.players);
+  const privatePlayer = useAppSelector((state) => state.match.privatePlayer);
+  const privatePlayerAccountId = useAppSelector((state) => state.match.privatePlayerAccountId);
   const { heroesData } = useHeroesDataContext();
   
   // Shared state for unit selection (bidirectional between scoreboard and shop)
@@ -43,7 +47,7 @@ export const Dashboard = () => {
   }, []);
   
   // Shared handler for unit clicks
-  const handleUnitClick = (unitId: number) => {
+  const handleUnitClick = useCallback((unitId: number) => {
     // Clear synergy selection when clicking a unit
     setSelectedSynergyKeyword(null);
     setSelectedUnitIds(prev => {
@@ -55,15 +59,15 @@ export const Dashboard = () => {
       }
       return next;
     });
-  };
+  }, []);
   
   // Shared handler for synergy clicks
-  const handleSynergyClick = (keyword: number | null) => {
+  const handleSynergyClick = useCallback((keyword: number | null) => {
     // Clear unit selection when clicking a synergy
     setSelectedUnitIds(new Set());
     // Toggle synergy selection: if same keyword clicked, deselect; otherwise select
     setSelectedSynergyKeyword(prev => prev === keyword ? null : keyword);
-  };
+  }, []);
 
   // Get valid players (with account_id)
   const validPlayers = useMemo(() => {
@@ -77,7 +81,7 @@ export const Dashboard = () => {
   }, [players]);
 
   return (
-    <AppLayout>
+    <>
       <MainContentTemplate centered>
         {!currentMatch ? (
           <SetupGuide />
@@ -164,9 +168,7 @@ export const Dashboard = () => {
                       <PlayerBoard
                         player={player}
                         heroesData={heroesData}
-                        onClose={() => {
-                          // No-op: Individual boards don't need close functionality in this view
-                        }}
+                        showOpenLink
                         className="dashboard__player-board"
                       />
                     </PlayerBoardScaler>
@@ -214,6 +216,6 @@ export const Dashboard = () => {
         </>
         )}
       </MainContentTemplate>
-    </AppLayout>
+    </>
   );
 };

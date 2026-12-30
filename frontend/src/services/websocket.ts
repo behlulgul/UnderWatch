@@ -55,7 +55,8 @@ class WebSocketService {
     });
 
     this.socket.on('match_update', (data: MatchData) => {
-      console.log('[WebSocket] Match update received:', data);
+      // Logging every update in production would keep each payload alive in the console buffer.
+      if (import.meta.env.DEV) console.log('[WebSocket] Match update received:', data);
       
       // Debug capture functionality
       if (this.captureNextUpdate) {
@@ -76,7 +77,7 @@ class WebSocketService {
     });
 
     this.socket.on('player_changes', (data: WebSocketEvents['player_changes']) => {
-      console.log('[WebSocket] Player changes received:', data);
+      if (import.meta.env.DEV) console.log('[WebSocket] Player changes received:', data);
       
       // Dispatch changes to Redux store (only for current active match)
       // Frontend is stateless - only stores data for current active match
