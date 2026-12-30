@@ -19,9 +19,17 @@ export const allianceThresholds = (keyword: number): number[] => {
   return result;
 };
 
+const nameCache = new Map<number, string>();
+
 /** Display name of an alliance ("SpiritBrother" -> "Spirit Brother"). */
-export const allianceName = (keyword: number): string =>
-  (getSynergyNameByKeyword(keyword) ?? `#${keyword}`).replace(/([a-z])([A-Z])/g, '$1 $2');
+export const allianceName = (keyword: number): string => {
+  let name = nameCache.get(keyword);
+  if (name === undefined) {
+    name = (getSynergyNameByKeyword(keyword) ?? `#${keyword}`).replace(/([a-z])([A-Z])/g, '$1 $2');
+    nameCache.set(keyword, name);
+  }
+  return name;
+};
 
 export interface AllianceStatus {
   keyword: number;

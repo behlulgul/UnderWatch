@@ -8,6 +8,10 @@ import { recommendBoardFormation, underlordNameByUnitId } from '../engine/underl
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 import { Card, HeroIcon, MiniBoard, Reasons } from './common';
 
+/** Player-facing cell name: rows counted from the front, columns from the left. */
+const cellName = (x: number, y: number) =>
+  `${y === 3 ? 'front row' : y === 0 ? 'back row' : `row ${4 - y}`}, column ${x + 1}`;
+
 export const OptimizerFormation = ({ engine, player }: {
   engine: AdvisorEngine;
   player: PlayerState;
@@ -121,7 +125,17 @@ export const OptimizerFormation = ({ engine, player }: {
         <>
           <h4 className="adv-sub">Suggested formation{plan.mirrored ? ' · mirrored' : ''}</h4>
           <MiniBoard placements={plan.targets} heroesData={heroesData} marks={targetMarks} />
-          <p className="adv-muted">{plan.steps.length ? `${plan.steps.length} move(s) suggested.` : 'Your board matches the suggested formation.'}</p>
+          {plan.steps.length ? <details open className="adv-optimizer-formation__details adv-optimizer-formation__moves">
+            <summary>{plan.steps.length} move(s) suggested</summary>
+            <ol className="adv-moves">
+              {plan.steps.map((step) => <li key={step.key}>
+                <HeroIcon unitId={step.unitId} heroesData={heroesData} />
+                <span>{cellName(step.from.x, step.from.y)} → {cellName(step.to.x, step.to.y)}
+                  {step.swapWith && ` (swap with ${step.swapWith})`}
+                </span>
+              </li>)}
+            </ol>
+          </details> : <p className="adv-muted">Your board matches the suggested formation.</p>}
         </>
       ) : currentBoard.placements.length > 0 ? (
         <>
@@ -146,14 +160,6 @@ export const OptimizerFormation = ({ engine, player }: {
           {itemAdvice.unknownCount > 0 && <p className="adv-muted">{itemAdvice.unknownCount} owned item(s) could not be identified and were excluded.</p>}
           <details className="adv-optimizer-formation__details">
             <summary>Positions, items and formation details</summary>
-            {plan.steps.length > 0 && <ol className="adv-moves">
-              {plan.steps.map((step) => <li key={step.key}>
-                <HeroIcon unitId={step.unitId} heroesData={heroesData} />
-                <span>Row {4 - step.from.y}, col {step.from.x + 1} → row {4 - step.to.y}, col {step.to.x + 1}
-                  {step.swapWith && ` (swap with ${step.swapWith})`}
-                </span>
-              </li>)}
-            </ol>}
             <table className="adv-table">
             <thead>
               <tr><th>Unit</th><th>Role</th><th>Position</th><th>Suggested item</th></tr>

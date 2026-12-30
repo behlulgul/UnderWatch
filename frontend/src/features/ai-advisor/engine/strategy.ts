@@ -43,7 +43,7 @@ const fromBuild = (ev: BuildEvaluation): StrategyOption => {
     title: `${tier ? `${tier} tier · ` : ''}${ev.build.name}`,
     kind: 'build',
     score: ev.score,
-    why: [`${ev.reach} (legacy blended fit)`, `Composition quality ${ev.metrics.quality.value ?? 'unknown'}`],
+    why: [ev.reach, `Team quality ${ev.metrics.quality.value ?? 'unknown'}`],
     pros,
     cons,
     shortTerm: ev.steps.slice(0, 2),

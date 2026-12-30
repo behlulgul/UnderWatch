@@ -121,6 +121,15 @@ export interface HeroScore {
   inShop: boolean;
 }
 
+const tierEhpCache = new WeakMap<HeroProfile[], Map<number, number>>();
+const maxTierEhp = (profiles: HeroProfile[], tier: number): number => {
+  let byTier = tierEhpCache.get(profiles);
+  if (!byTier) tierEhpCache.set(profiles, (byTier = new Map()));
+  let max = byTier.get(tier);
+  if (max === undefined) byTier.set(tier, (max = Math.max(...profiles.filter((p) => p.tier === tier).map((p) => p.ehp), 1)));
+  return max;
+};
+
 /** Score a hero for a team (the hero is evaluated as if added to / part of the team). */
 export const scoreHeroForTeam = (hero: HeroProfile, teamIds: number[], ctx: GameContext): HeroScore => {
   const team = [...new Set(teamIds)].filter((id) => id !== hero.id).map((id) => ctx.profiles.get(id)).filter((p): p is HeroProfile => !!p);
@@ -153,19 +162,20 @@ export const scoreHeroForTeam = (hero: HeroProfile, teamIds: number[], ctx: Game
     }
   }
 
-  const teamAnalysis = analyzeTeam(team.map((t) => ({ unitId: t.id, rank: 1 })), ctx.profiles);
-  const frontline = teamAnalysis.traitCounts.get('frontline') ?? 0;
-  const maxEhp = Math.max(...ctx.allProfiles.filter((p) => p.tier === hero.tier).map((p) => p.ehp), 1);
+  // Only trait counts are needed here; a full analyzeTeam per scored hero was the advisor's main hotspot.
+  const traitCount = (trait: Trait) => team.reduce((sum, member) => sum + (member.traits.has(trait) ? 1 : 0), 0);
+  const frontline = traitCount('frontline');
+  const maxEhp = maxTierEhp(ctx.allProfiles, hero.tier);
   let survivability = hero.melee ? hero.ehp / maxEhp : 0.4 + 0.3 * (hero.ehp / maxEhp);
   if (hero.melee && team.length >= 3 && frontline < 2) {
     survivability = Math.max(survivability, 0.95);
     reasons.push('Your frontline is thin');
   }
-  if (hero.traits.has('healer') && !(teamAnalysis.traitCounts.get('healer') ?? 0)) {
+  if (hero.traits.has('healer') && !traitCount('healer')) {
     survivability = Math.max(survivability, 0.8);
     reasons.push('Adds healing your team lacks');
   }
-  if (hero.traits.has('cc') && !(teamAnalysis.traitCounts.get('cc') ?? 0) && team.length >= 3) {
+  if (hero.traits.has('cc') && !traitCount('cc') && team.length >= 3) {
     reasons.push('Adds crowd control your team lacks');
   }
 
@@ -183,7 +193,7 @@ export const scoreHeroForTeam = (hero: HeroProfile, teamIds: number[], ctx: Game
 
   const cons: string[] = [];
   if (availability !== null && availability > 0 && availability < 0.3) cons.push(`Few copies left in the pool (${Math.round(availability * 100)}%)`);
-  if (ctx.level && phase < 0.35) cons.push(`Hard to find at level ${ctx.level} (tier ${hero.tier} odds ${Math.round(tierOdds(ctx.level, hero.tier) * 100)}% per slot)`);
+  if (ctx.level && phase < 0.35 && !inShop) cons.push(`Hard to find at level ${ctx.level} (tier ${hero.tier} odds ${Math.round(tierOdds(ctx.level, hero.tier) * 100)}% per slot)`);
   if (ctx.enemies.length && counter < 0.25) cons.push("Doesn't answer your opponents' main threats");
   if (team.length >= 2 && ally.value < 0.1) cons.push('Adds no alliance progress to your board');
   if (team.length >= 2 && syn.score < 0.15) cons.push('Little synergy with your current heroes');
@@ -250,7 +260,7 @@ export const analyzeMyBuild = (units: TeamUnit[], ctx: GameContext): MyBuildAnal
     const answer = ANSWER_FOR_WEAKNESS.find((a) => a.match.test(weakness));
     if (!answer) continue;
     const pick = add.find((a) => a.hero.traits.has(answer.trait));
-    if (pick) nextSteps.push(`${weakness.split(' - ')[0]}: ${pick.hero.name} adds ${TRAIT_LABELS[answer.trait].toLowerCase()}.`);
+    if (pick) nextSteps.push(`${weakness.split(' - ')[0]!.replace(/\.$/, '')}: ${pick.hero.name} adds ${TRAIT_LABELS[answer.trait].toLowerCase()}.`);
   }
   const weakest = replace[0];
   const bestAdd = add[0];

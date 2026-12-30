@@ -71,21 +71,34 @@ interface Job {
   lastPublish: number;
   publishedScore: number;
   maxIterations: number;
+  random: () => number;
 }
+
+/** Deterministic generator (mulberry32) seeded from the search inputs, so the same game state gives the same team. */
+const seededRandom = (seedText: string) => {
+  let seed = 2166136261;
+  for (let i = 0; i < seedText.length; i++) seed = Math.imul(seed ^ seedText.charCodeAt(i), 16777619);
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
 
 let job: Job | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-const mutate = (team: number[], locked: Set<number>, candidates: number[]): number[] => {
+const mutate = (team: number[], locked: Set<number>, candidates: number[], random: () => number): number[] => {
   if (candidates.length === 0) return team;
   const swappable: number[] = [];
   for (let i = 0; i < team.length; i++) if (!locked.has(i)) swappable.push(i);
   if (swappable.length === 0) return team;
-  const slot = swappable[Math.floor(Math.random() * swappable.length)]!;
+  const slot = swappable[Math.floor(random() * swappable.length)]!;
   const teamSet = new Set(team);
   let newId = -1;
   for (let attempts = 0; attempts < 50; attempts++) {
-    newId = candidates[Math.floor(Math.random() * candidates.length)] ?? -1;
+    newId = candidates[Math.floor(random() * candidates.length)] ?? -1;
     if (newId !== -1 && !teamSet.has(newId)) break;
   }
   if (newId === -1 || teamSet.has(newId)) return team;
@@ -109,10 +122,10 @@ const run = () => {
   let converged = false;
   while (performance.now() < end) {
     for (let i = 0; i < 50; i++) {
-      const next = mutate(j.currentTeam, j.locked, j.candidates);
+      const next = mutate(j.currentTeam, j.locked, j.candidates, j.random);
       const nextScore = j.score(next);
       const delta = nextScore - j.currentScore;
-      if (delta > 0 || Math.random() < Math.exp(delta / j.temperature)) {
+      if (delta > 0 || j.random() < Math.exp(delta / j.temperature)) {
         j.currentTeam = next;
         j.currentScore = nextScore;
       }
@@ -178,6 +191,8 @@ self.onmessage = (e: MessageEvent<ExplorerInMessage>) => {
     lastPublish: performance.now(),
     publishedScore: start,
     maxIterations: msg.targetIds.length ? 4000 : MAX_ITERATIONS,
+    random: seededRandom(JSON.stringify([msg.team, msg.candidates, msg.locked, msg.poolCounts, msg.priorities,
+      msg.ownedCopies, msg.ownedRanks, msg.minLevel, msg.rollBudget, msg.targetIds, msg.flexibleIds])),
   };
   if (job.locked.size >= job.currentTeam.length || job.candidates.every(id => job!.currentTeam.includes(id))) {
     publish(job, true);

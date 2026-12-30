@@ -67,8 +67,8 @@ export const HeroTable = ({ heroes, heroesData, selectedRank = 0, className = ''
           bValue = ((b.damageMin?.[rankIndex] || 0) + (b.damageMax?.[rankIndex] || 0)) / 2;
           break;
         case 'dps': {
-          const aAttackRate = Array.isArray(a.attackRate) ? a.attackRate[rankIndex] : (a.attackRate || 1);
-          const bAttackRate = Array.isArray(b.attackRate) ? b.attackRate[rankIndex] : (b.attackRate || 1);
+          const aAttackRate = Array.isArray(a.attackRate) ? (a.attackRate[rankIndex] || 1) : (a.attackRate || 1);
+          const bAttackRate = Array.isArray(b.attackRate) ? (b.attackRate[rankIndex] || 1) : (b.attackRate || 1);
           const aAvgDamage = ((a.damageMin?.[rankIndex] || 0) + (a.damageMax?.[rankIndex] || 0)) / 2;
           const bAvgDamage = ((b.damageMin?.[rankIndex] || 0) + (b.damageMax?.[rankIndex] || 0)) / 2;
           aValue = (1 / aAttackRate) * aAvgDamage;
@@ -237,7 +237,7 @@ export const HeroTable = ({ heroes, heroesData, selectedRank = 0, className = ''
             const mana = hero.maxmana || 0;
             const avgDamage = ((hero.damageMin?.[rankIndex] || 0) + (hero.damageMax?.[rankIndex] || 0)) / 2;
             // Handle attackRate as array or single value
-            const attackRate = Array.isArray(hero.attackRate) ? hero.attackRate[rankIndex] : (hero.attackRate || 1);
+            const attackRate = Array.isArray(hero.attackRate) ? (hero.attackRate[rankIndex] || 1) : (hero.attackRate || 1);
             const attacksPerSecond = 1 / attackRate;
             const dps = attacksPerSecond * avgDamage;
             // Handle movespeed, attackRange, magicResist, and armor as arrays or single values

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import type { HeroesData } from '@/utils/heroHelpers';
 import type { PoolCount } from '@/utils/poolCalculator';
 import type { Build } from '@/types';
@@ -69,6 +69,7 @@ export function useTeamExplorer(
   const signatureRef = useRef('');
   const targetSignatureRef = useRef<string | null>(null);
   const resetKeyRef = useRef(resetKey);
+  const startedRef = useRef(false);
 
   const resetSeed = useCallback(() => {
     const { players: pl, privatePlayer: pp, heroesData: hd, poolCounts: pc, pins: pn, priorities: pr, teamSize: ts, targetBuild: target, currentTeam: isNowMode, analysis: metadata } = inputsRef.current;
@@ -341,6 +342,7 @@ export function useTeamExplorer(
       worker = new Worker(new URL('./teamExplorer.worker.ts', import.meta.url), { type: 'module' });
     } catch (error) {
       console.error('Team optimizer worker unavailable; using the initial greedy estimate.', error);
+      startedRef.current = true;
       resetSeed();
       return;
     }
@@ -369,8 +371,10 @@ export function useTeamExplorer(
     if (inputsRef.current.heroesData) worker.postMessage({ type: 'data', heroesData: inputsRef.current.heroesData } satisfies ExplorerInMessage);
     // Force the next reset to post a job to the new worker.
     signatureRef.current = '';
+    startedRef.current = true;
     resetSeed();
     return () => {
+      startedRef.current = false;
       worker.terminate();
       workerRef.current = null;
     };
@@ -380,7 +384,9 @@ export function useTeamExplorer(
     if (heroesData) workerRef.current?.postMessage({ type: 'data', heroesData } satisfies ExplorerInMessage);
   }, [heroesData]);
 
-  useEffect(() => {
+  // Before paint, so a new snapshot is never shown next to the previous snapshot's team.
+  useLayoutEffect(() => {
+    if (!startedRef.current) return; // the worker effect above runs the first search
     if (resetKeyRef.current !== resetKey) {
       resetKeyRef.current = resetKey;
       stateRef.current = null;
@@ -389,7 +395,12 @@ export function useTeamExplorer(
     resetSeed();
   }, [players, privatePlayer, heroesData, poolCounts, pins, priorities, teamSize, targetBuild, currentTeam, resetKey,
     analysis?.snapshotId, analysis?.configVersion, analysis?.gameDataVersion, analysis?.selectedBuildId, resetSeed]);
+  // A new snapshot is re-stamped by the effect right after this render. Until then keep showing the team
+  // for the same match, settings and build: returning null here blanked and remounted the whole optimizer
+  // on every game update, closing open details and resetting scroll and focus.
+  const stamped = result?.analysis;
   const currentResult = sameSearchSettings(inputsRef.current, resultInputsRef.current) &&
-    (!analysis || (result?.analysis && sameAnalysis(result.analysis, analysis))) ? result : null;
+    (!analysis || (stamped && stamped.matchId === analysis.matchId && stamped.gameDataVersion === analysis.gameDataVersion &&
+      stamped.configVersion === analysis.configVersion && stamped.selectedBuildId === analysis.selectedBuildId)) ? result : null;
   return { recommendation: currentResult, iterations: currentResult ? iterations : 0 };
 }

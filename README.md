@@ -86,14 +86,14 @@ AI Advisor is a **strategy assistant** based on game data and rules; it is not a
 
 ### Compare your board with a target build
 
-1. During a match, open **AI Advisor → Team Optimizer**.
+1. During a match, open **AI Advisor → Team Optimizer**. The **Recommended action** card at the top shows what to do now, your health/gold/level, and the current shop with the card to buy highlighted.
 2. Select a saved build under **Target build**, or leave **Automatic optimizer** selected.
-3. **Now Team** shows a team usable in the current situation; **End-Game Team** shows the target roster. When a build is selected, the end-game roster follows it.
-4. **Current board · optimized formation** recommends positions for units currently deployed. It does not add heroes from the bench or shop.
+3. **Board/shop alternatives** lists a team usable in the current situation; **Long-term team** (or **Target build roster**) shows the target roster. When a build is selected, that roster follows it.
+4. **Current board · optimized formation** recommends positions for units currently deployed and lists the moves to make. It does not add heroes from the bench or shop.
 5. The selected build's saved formation appears separately on the right, or below on narrow screens. `BOARD`, `BENCH`, and `NEED` indicate ownership.
-6. Pin heroes or alliances and adjust stat priorities to guide the search. **Sync** reloads saved builds and restarts the optimizer.
+6. Open **Tune search** to pin heroes or alliances and adjust stat priorities. **Sync** reloads saved builds and restarts the optimizer.
 
-**Recommended action** shows a suggested main step among options such as buying, selling, deploying, rolling, leveling, or saving. Expand the details for reasons and data warnings. Stars saved in a target build are end-game targets, not a requirement for your current team.
+The card shows a suggested main step among options such as buying, selling, deploying, rolling, leveling, or saving. Reasons and alternatives are in the side panel. Stars saved in a target build are end-game targets, not a requirement for your current team.
 
 ### Find builds by hero
 

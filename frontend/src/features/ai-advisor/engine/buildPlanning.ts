@@ -162,14 +162,15 @@ export function discoverBuilds(ctx: GameContext, limit = 3): Build[] {
     .sort((a, b) => b.evaluation.score - a.evaluation.score).slice(0, limit).map(({ build }) => build);
 }
 
-export function earlyGameAdvice(ctx: GameContext, strongestOwned: { unitId: number }[], directions: Build[]) {
+/** `directions` is a callback because the build search is expensive and only needed in the early game. */
+export function earlyGameAdvice(ctx: GameContext, strongestOwned: { unitId: number }[], directions: () => Build[]) {
   if (!ctx.player || ctx.level > 4) return null;
   const alliances = allianceStatuses(strongestOwned.map((member) => member.unitId), ctx.profiles);
   return {
     strongestOwned: strongestOwned.map((member) => ctx.profiles.get(member.unitId)).filter((hero): hero is HeroProfile => !!hero),
     temporaryAlliance: alliances.find((alliance) => alliance.level > 0) ?? alliances[0] ?? null,
     upgrades: [...ownedCopies(ctx.player)].filter(([, copies]) => copies === 2).map(([id]) => ctx.profiles.get(id)).filter((hero): hero is HeroProfile => !!hero),
-    directions: directions.slice(0, 3),
+    directions: directions().slice(0, 3),
     note: 'Use owned upgrades and temporary alliances; do not lock into a final build from the first shop.',
   };
 }

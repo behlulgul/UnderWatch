@@ -34,9 +34,10 @@ import { BuildPlanDetails } from './components/BuildPlanDetails';
 import { AdvisorAnalytics, useDecisionJournal } from './components/AdvisorAnalytics';
 import { captureDecision, type DecisionRecord } from './engine/matchAnalytics';
 import { OptimizerDecisionPanel } from './components/OptimizerDecisionPanel';
+import { DecisionHero } from './components/DecisionHero';
 import { BuildLevelPlan } from './components/BuildLevelPlan';
 import { getBuildRollPlan } from './utils/buildLevelPlan';
-import { AnalysisStatus } from './components/AnalysisStatus';
+import { AnalysisDetails, AnalysisStatus } from './components/AnalysisStatus';
 import { compareAnalysisInputs, dataVersion, stampAnalysis } from './engine/advisorContext';
 import type { AdvisorEngine } from './engine/useAdvisorEngine';
 import './components/AdvisorPanels.css';
@@ -181,6 +182,7 @@ export const AiAdvisorPage = () => {
           {tab === 'positioning' && <PositioningPanel engine={engine} />}
           {tab === 'synergy' && <SynergyPanel engine={engine} />}
           {tab === 'analytics' && <AdvisorAnalytics engine={engine} journal={journal} />}
+          <AnalysisDetails engine={engine} />
         </div>
       </MainContentTemplate>
     </>
@@ -222,7 +224,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
   const { recommendation: ownedRec } = useTeamExplorer(
     players ?? null, ownedOnlyPlayer, heroesData, poolCounts, pins, priorities, boardUnitLimit, null, true, syncKey, metadata
   );
-  const { recommendation: endRec, iterations: endIter } = useTeamExplorer(
+  const { recommendation: endRec } = useTeamExplorer(
     players ?? null, privatePlayer ?? null, heroesData, poolCounts, pins, priorities, 10, targetBuild, false, syncKey, metadata
   );
   const recommendation = endRec; // backward compat for synergies panel
@@ -240,7 +242,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
   const currentEconomy = decision?.current ?? null;
   const economyAdvice = decision?.build ?? currentEconomy;
   const early = useMemo(() => earlyGameAdvice(engine.liveCtx,
-    ownedRec?.members ?? [], discoverBuilds(engine.liveCtx)), [engine.liveCtx, ownedRec]);
+    ownedRec?.members ?? [], () => discoverBuilds(engine.liveCtx)), [engine.liveCtx, ownedRec]);
   const buildRollAnalysis = useMemo(() => stampAnalysis(
     targetBuild && engine.me && privatePlayer && heroesData
       ? getBuildRollPlan(targetBuild, engine.me, privatePlayer, engine.ctx.profiles, heroesData, poolCounts)
@@ -298,6 +300,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
   }, []);
 
   const tc: Record<number, string> = { 1: '#b0b0b0', 2: '#4ec04e', 3: '#5b9bd5', 4: '#c76dda', 5: '#f7c948' };
+  const tuneCount = pinnedHeroes.size + pinnedSynergies.size + Object.values(priorities).filter((value) => value !== 0).length;
 
   // Bar max = best possible team (top 10 heroes per stat)
   const statMaxes = useMemo(() => {
@@ -319,14 +322,6 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
             </select>
           </label>
           {targetBuild && <p className="adv-note">End-game team follows this build; the current team favors its heroes and flexible alternatives. Hero pins affect the current team only.</p>}
-          {endRec && (
-            <div className="ai-advisor-page__header">
-                <span className="ai-advisor-page__title-score">
-                  Score: <strong>{endRec.totalSynergyScore}</strong>
-                </span>
-                <span className="ai-advisor-page__iterations">{endIter.toLocaleString()} iter</span>
-            </div>
-          )}
 
           {!currentMatch ? (
             <NoMatchState />
@@ -344,8 +339,14 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
             <EmptyState title="Computing..." message="Building optimal team..." showSpinner />
           ) : (
             <div className="ai-advisor-page__content">
-              {/* LEFT: Pins + Stats Priorities */}
-              <div className="ai-advisor-page__panel ai-advisor-page__panel--left">
+              {decision && <DecisionHero plan={decision} player={engine.me} privatePlayer={privatePlayer} round={currentRound}
+                heroesData={heroesData} buildIds={new Set(targetBuild?.units.map((unit) => unit.unit_id))} />}
+
+              <details className="ai-advisor-page__tune">
+                <summary>
+                  <SlidersHorizontal size={14} aria-hidden="true" /> Tune search
+                  {tuneCount > 0 && <span className="ai-advisor-page__tune-count">{tuneCount} active</span>}
+                </summary>
                 {/* Stat Priorities */}
                 <div className="ai-advisor-page__section">
                   <h2 className="ai-advisor-page__section-title">Stat Priorities</h2>
@@ -405,14 +406,14 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                       <button key={hero.unitId} type="button"
                         className={`ai-advisor-page__hero-pick ${pinnedHeroes.has(hero.unitId) ? 'ai-advisor-page__hero-pick--pinned' : ''}`}
                         onClick={() => togglePinHero(hero.unitId)}>
-                        <span className="ai-advisor-page__hero-pick-tier" style={{ color: tc[hero.tier] }}>★{hero.tier}</span>
+                        <span className="ai-advisor-page__hero-pick-tier" style={{ color: tc[hero.tier] }} title={`Tier ${hero.tier}`}>T{hero.tier}</span>
                         <span className="ai-advisor-page__hero-pick-name">{hero.name}</span>
                         {pinnedHeroes.has(hero.unitId) && <span>📌</span>}
                       </button>
                     ))}
                   </div>
                 </div>
-              </div>
+              </details>
 
               {/* CENTER: Full Team + Stats Bars */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--center">
@@ -421,7 +422,9 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                   {engine.me && <OptimizerFormation engine={engine} player={engine.me} />}
                   {targetBuild && <OptimizerTargetFormation build={targetBuild} profiles={engine.ctx.profiles} heroesData={heroesData} player={engine.me} />}
                 </div>
-                <OptimizerItemAdvice engine={engine} build={targetBuild} blockingWarnings={metadata.blockingWarnings} />
+                <div id="advisor-items">
+                  <OptimizerItemAdvice engine={engine} build={targetBuild} blockingWarnings={metadata.blockingWarnings} />
+                </div>
 
                 {/* Shop and Sell Recommendations */}
                 {targetBuild && engine.me && privatePlayer && !metadata.blockingWarnings.length &&
@@ -635,7 +638,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                                 <div className="ai-advisor-page__team-card-info">
                                   <span className="ai-advisor-page__team-card-name">{heroName}</span>
                                   <div className="ai-advisor-page__team-card-tags">
-                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[tier] }}>★{tier}</span>
+                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[tier] }}>Tier {tier}</span>
                                     <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--remove">REPLACEMENT OPTION</span>
                                   </div>
                                 </div>
@@ -657,7 +660,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                                 <div className="ai-advisor-page__team-card-info">
                                   <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
                                   <div className="ai-advisor-page__team-card-tags">
-                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
+                                    <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>Tier {m.tier}</span>
                                     <span className={`ai-advisor-page__team-card-badge ${actionBadge.cls}`}>{actionBadge.label}</span>
                                   </div>
                                 </div>
@@ -670,12 +673,20 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                   );
                 })()}</details>}
 
-                <h2 className="ai-advisor-page__section-title">🏆 {targetBuild ? `Target Build (${recommendation.members.length})` : 'End-Game Team (10)'}</h2>
+                <details className="ai-advisor-page__long-term" open={!!targetBuild}>
+                <summary className="ai-advisor-page__section-title">
+                  {targetBuild ? `Target build roster (${recommendation.members.length})` : 'Long-term team (10)'}
+                  <span className="ai-advisor-page__title-score" title="Heuristic search score, not a win probability">
+                    {' · '}Score <strong>{recommendation.totalSynergyScore}</strong>
+                  </span>
+                </summary>
                 <div className="ai-advisor-page__team-grid">
                   {[...recommendation.members].sort((a, b) => (b.heroPower * b.starMultiplier) - (a.heroPower * a.starMultiplier)).map((m, i) => {
                     // Expected final star: based on starMultiplier thresholds
                     const targetRank = targetBuild?.units.find(u => u.unit_id === m.unitId)?.rank;
-                    const expectedStar = targetRank ? Math.max(1, Math.min(3, targetRank)) : m.starMultiplier >= 3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
+                    // Only promise 3★ when the 3★ advisor says it's worth chasing, so the two never disagree.
+                    const chase3 = threeStarAdvice.some(a => a.unitId === m.unitId && (a.priority === 1 || a.priority === 2 || a.priority === 'complete'));
+                    const expectedStar = targetRank ? Math.max(1, Math.min(3, targetRank)) : m.starMultiplier >= 3 && chase3 ? 3 : m.starMultiplier >= 2 ? 2 : 1;
                     // Progress tracking: copies owned vs target for expected star
                     const targetCopies = expectedStar >= 3 ? 9 : expectedStar >= 2 ? 3 : 1;
                     const currentCopies = m.copiesOwned;
@@ -690,7 +701,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                       <div className="ai-advisor-page__team-card-info">
                         <span className="ai-advisor-page__team-card-name">{m.heroName}</span>
                         <div className="ai-advisor-page__team-card-tags">
-                          <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>★{m.tier}</span>
+                          <span className="ai-advisor-page__team-card-tier" style={{ color: tc[m.tier] }}>Tier {m.tier}</span>
                           {/* Progress badge */}
                           {isDone ? (
                             <span className="ai-advisor-page__team-card-badge ai-advisor-page__team-card-badge--done">✅ {expectedStar}★</span>
@@ -771,11 +782,12 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                     );
                   })}
                 </div>
+                </details>
               </div>
 
               {/* RIGHT: Optimal Level */}
               <div className="ai-advisor-page__panel ai-advisor-page__panel--right">
-                <OptimizerDecisionPanel decision={decision} economy={targetBuild ? economyAdvice : currentEconomy} currentEconomy={currentEconomy}
+                <OptimizerDecisionPanel decision={decision} summaryShownAbove economy={targetBuild ? economyAdvice : currentEconomy} currentEconomy={currentEconomy}
                   moduleInputs={moduleInputs} threeStars={threeStarAdvice}
                   dataPaused={metadata.blockingWarnings.length > 0}
                   heroesData={heroesData} inCombat={currentRound?.round_phase === 'combat'}
@@ -790,7 +802,10 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                 </details>}
                 {targetBuild && <><BuildLevelPlan build={targetBuild} profiles={engine.ctx.profiles} currentLevel={engine.me?.level} />
                   <BuildPlanDetails build={targetBuild} engine={engine} /></>}
-                <h2 className="ai-advisor-page__section-title">Optimal Roll Level</h2>
+                <details className="ai-advisor-page__section ai-advisor-page__roll-level">
+                <summary className="ai-advisor-page__section-title">
+                  Best roll level (long-term){optimalRollLevel && rollLevels ? `: Lv${optimalRollLevel.level}` : ''}
+                </summary>
                 {targetBuild && buildRollPlan && <>
                   <p className="adv-note">{buildRollPlan.needed.length
                     ? `Needed for ${targetBuild.name}: ${buildRollPlan.needed.map(({ hero, copies, target }) => `${hero.name} ${copies}/${target}`).join(', ')}.`
@@ -821,7 +836,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                   <h3 className="ai-advisor-page__section-title">Tier Breakdown</h3>
                   {optimalRollLevel.tierBreakdown.map(tb => (
                     <div key={tb.tier} className="ai-advisor-page__tier-row">
-                      <span style={{ color: tc[tb.tier], fontWeight: 700 }}>★{tb.tier}</span>
+                      <span style={{ color: tc[tb.tier], fontWeight: 700 }}>Tier {tb.tier}</span>
                       <span>{(tb.odds * 100).toFixed(0)}%</span>
                       <span>{tb.heroCount} hero{tb.heroCount > 1 ? 'es' : ''}</span>
                     </div>
@@ -850,6 +865,7 @@ const TeamOptimizer = ({ engine, targetBuild, targetBuildId, syncKey, settings, 
                 </div>
                 </details>
                 </>}
+                </details>
               </div>
             </div>
           )}

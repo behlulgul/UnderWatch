@@ -42,7 +42,18 @@ const COMPLEMENTS: { test: (a: HeroProfile, b: HeroProfile) => boolean; value: n
   },
 ];
 
+// Pair results depend only on the two immutable profiles, and advisor scoring asks for the same pairs constantly.
+const pairCache = new WeakMap<HeroProfile, WeakMap<HeroProfile, PairSynergy>>();
+
 export const pairSynergy = (a: HeroProfile, b: HeroProfile): PairSynergy => {
+  let row = pairCache.get(a);
+  if (!row) pairCache.set(a, (row = new WeakMap()));
+  let result = row.get(b);
+  if (!result) row.set(b, (result = computePairSynergy(a, b)));
+  return result;
+};
+
+const computePairSynergy = (a: HeroProfile, b: HeroProfile): PairSynergy => {
   if (a.id === b.id) return { score: 0, reasons: [] };
   let score = 0;
   const reasons: string[] = [];

@@ -30,6 +30,20 @@ test('the real worker echoes the exact analysis identity for each job, including
     assert.deepEqual(messages[0]?.analysis, start.analysis);
     assert.deepEqual(messages[1]?.analysis, next.analysis);
     assert.deepEqual(messages.map((message) => [message.jobId, message.done]), [[1, true], [2, true]]);
+
+    // A real search over the same inputs must give the same team, so every screen agrees.
+    const search: ExplorerStartMessage = {
+      ...start, jobId: 3, team: [4, 81], locked: [], candidates: Object.values(heroData.heroes)
+        .filter((h) => h.id < 1000 && h.goldCost > 0).map((h) => h.id),
+      targetIds: [], isNowMode: false,
+      poolCounts: Object.values(heroData.heroes).map((h) => [h.id, { remaining: 10, total: 30 }]),
+    };
+    const finalTeam = async (jobId: number) => {
+      receive({ data: { ...search, jobId } });
+      while (!messages.some((message) => message.jobId === jobId && message.done)) await new Promise((resolve) => setTimeout(resolve, 10));
+      return messages.find((message) => message.jobId === jobId && message.done)!.bestTeam;
+    };
+    assert.deepEqual(await finalTeam(3), await finalTeam(4));
   } finally {
     if (previousSelf) Object.defineProperty(globalThis, 'self', previousSelf);
     else Reflect.deleteProperty(globalThis, 'self');

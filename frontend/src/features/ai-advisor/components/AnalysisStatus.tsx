@@ -1,13 +1,19 @@
 import type { AdvisorEngine } from '../engine/useAdvisorEngine';
 
 export function AnalysisStatus({ engine }: { engine: AdvisorEngine }) {
+  const firstWarning = engine.live.metadata.blockingWarnings[0];
+  return (
+    <p className="adv-note" role={firstWarning ? 'alert' : 'status'}>
+      {firstWarning ? `Advice paused: ${firstWarning}` : 'Live · estimates, not guarantees.'}
+    </p>
+  );
+}
+
+/** Diagnostics for troubleshooting; kept at the bottom, away from the advice. */
+export function AnalysisDetails({ engine }: { engine: AdvisorEngine }) {
   const { metadata } = engine.live;
-  const firstWarning = metadata.blockingWarnings[0];
   return (
     <div className="adv-analysis-status">
-      <p className="adv-note" role={firstWarning ? 'alert' : 'status'}>
-        {firstWarning ? `Advice paused: ${firstWarning}` : 'Live snapshot ready · heuristic advice, not a guaranteed outcome.'}
-      </p>
       <details className="ai-advisor-page__advice-details">
         <summary>Analysis data</summary>
         <p className="adv-muted">

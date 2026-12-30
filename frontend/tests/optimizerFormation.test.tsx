@@ -76,7 +76,7 @@ test('missing underlord data is surfaced rather than inventing a position', () =
   } as unknown as AdvisorEngine;
   const player = {
     units: [unit(4, 1, 1, 3), unit(1002, 2, 1, 3)], item_slots: [], level: 4,
-  } as PlayerState;
+  } as unknown as PlayerState;
   const html = renderToStaticMarkup(
     <OptimizerFormation engine={engine} player={player} />
   );
@@ -93,7 +93,7 @@ test('formation does not require the separate owned-team optimizer', () => {
     ctx: { profiles, allProfiles: [...profiles.values()], enemies: [] },
     heroesData, allItems: [], abilityFacts: new Map(), itemWeights: DEFAULT_ITEM_WEIGHTS, underlords: [],
   } as unknown as AdvisorEngine;
-  const player = { units: [unit(4, 1, 1, 3)], item_slots: [], level: 4 } as PlayerState;
+  const player = { units: [unit(4, 1, 1, 3)], item_slots: [], level: 4 } as unknown as PlayerState;
   const html = renderToStaticMarkup(
     <OptimizerFormation engine={engine} player={player} />
   );
@@ -109,7 +109,7 @@ test('formation keeps multiple deployed copies and excludes bench-only heroes', 
     ctx: { profiles, allProfiles: [...profiles.values()], enemies: [] },
     heroesData, allItems: [], abilityFacts: new Map(), itemWeights: DEFAULT_ITEM_WEIGHTS, underlords: [],
   } as unknown as AdvisorEngine;
-  const player = { units: [unit(4, 1, 1, 3), unit(4, 2, 2, 0), unit(26, 3, 1, -1)], item_slots: [], level: 4 } as PlayerState;
+  const player = { units: [unit(4, 1, 1, 3), unit(4, 2, 2, 0), unit(26, 3, 1, -1)], item_slots: [], level: 4 } as unknown as PlayerState;
   const html = renderToStaticMarkup(<OptimizerFormation engine={engine} player={player} />);
   const suggested = html.split('<h4 class="adv-sub">Suggested formation')[1]!.split('<details')[0]!;
   assert.equal((suggested.match(/alt="Tusk"/g) ?? []).length, 2);
@@ -125,7 +125,7 @@ test('reports board units that cannot be displayed accurately', () => {
     ctx: { profiles, allProfiles: [...profiles.values()], enemies: [] },
     heroesData, allItems: [], abilityFacts: new Map(), itemWeights: DEFAULT_ITEM_WEIGHTS, underlords: [],
   } as unknown as AdvisorEngine;
-  const player = { units: [unit(4, 1, 1, 5), unit(99999, 2, 1, 3)], item_slots: [], level: 4 } as PlayerState;
+  const player = { units: [unit(4, 1, 1, 5), unit(99999, 2, 1, 3)], item_slots: [], level: 4 } as unknown as PlayerState;
   const html = renderToStaticMarkup(
     <OptimizerFormation engine={engine} player={player} />
   );

@@ -25,7 +25,7 @@ const player = (slot = 0, sequence = 10): PlayerState => ({
 const pp = (sequence = 3): PrivatePlayerState => ({
   player_slot: 0, sequence_number: sequence, timestamp: new Date(now).toISOString(),
   shop_units: [], shop_generation_id: sequence,
-} as PrivatePlayerState);
+} as unknown as PrivatePlayerState);
 const packet = (publicSequence = 10, privateSequence = 3): MatchData => ({
   match: { match_id: 'first', player_count: 2, started_at: null },
   public_player_states: [player(0, publicSequence), player(1, publicSequence + 20)],

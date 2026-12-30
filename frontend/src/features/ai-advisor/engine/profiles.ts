@@ -160,7 +160,7 @@ const buildProfile = (h: HeroData): HeroProfile => {
 
   const dps = [0, 1, 2].map((i) => {
     const dmg = (at(h.damageMin, i) + at(h.damageMax, i)) / 2;
-    const rate = at(h.attackRate as number | number[], i) || 1;
+    const rate = at(h.attackRate, i) || 1;
     return dmg / rate;
   });
   const health = [0, 1, 2].map((i) => at(h.health, i));

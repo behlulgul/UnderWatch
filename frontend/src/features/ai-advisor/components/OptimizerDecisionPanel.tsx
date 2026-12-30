@@ -5,9 +5,10 @@ import { HeroIcon } from './common';
 import type { compareAnalysisInputs } from '../engine/advisorContext';
 import type { DecisionPlan } from '../engine/decisionEngine';
 
-function UnifiedDecision({ plan, inCombat }: { plan: DecisionPlan; inCombat: boolean }) {
+function UnifiedDecision({ plan, inCombat, summaryShownAbove }: { plan: DecisionPlan; inCombat: boolean; summaryShownAbove?: boolean }) {
   const { main } = plan;
   return <>
+    {summaryShownAbove ? <h2 className="ai-advisor-page__section-title">Why this action</h2> : <>
     <h2 className="ai-advisor-page__section-title">Recommended action</h2>
     <strong className={`ai-advisor-page__economy-action ai-advisor-page__economy-action--${main.type.toLowerCase()}`}>{main.title}</strong>
     <p className="adv-muted">{main.reasons[main.reasons.length - 1]}</p>
@@ -15,6 +16,7 @@ function UnifiedDecision({ plan, inCombat }: { plan: DecisionPlan; inCombat: boo
       {main.goldReleased !== undefined && ` · Sale income: ${main.goldReleased}g`}
       {main.reserveGold !== undefined && ` · Keep ${main.reserveGold}g reserve`} · Risk: {main.risk}</p>
     <p className="adv-muted">Then: {main.next}</p>
+    </>}
     <details className="ai-advisor-page__advice-details">
       <summary>Alternative, reasoning &amp; next rounds</summary>
       {plan.alternative && <p className="adv-note">Alternative, not an extra action: {plan.alternative.title} ({plan.alternative.goldCost ?? '?'}g). {plan.alternative.reasons.at(-1)}</p>}
@@ -54,8 +56,10 @@ function EconomySummary({ economy, inCombat }: { economy: EconomyAdvice | null; 
   ) : <p className="adv-muted">Calculating from the latest live data.</p>;
 }
 
-export function OptimizerDecisionPanel({ decision, economy, currentEconomy, conflict, moduleInputs, dataPaused, threeStars, heroesData, inCombat, buildName, hasOwnedData }: {
+export function OptimizerDecisionPanel({ decision, summaryShownAbove, economy, currentEconomy, conflict, moduleInputs, dataPaused, threeStars, heroesData, inCombat, buildName, hasOwnedData }: {
   decision?: DecisionPlan | null;
+  /** The headline is shown by DecisionHero; only the reasoning goes here. */
+  summaryShownAbove?: boolean;
   economy: EconomyAdvice | null;
   currentEconomy?: EconomyAdvice | null;
   conflict?: string | null;
@@ -67,10 +71,32 @@ export function OptimizerDecisionPanel({ decision, economy, currentEconomy, conf
   buildName?: string;
   hasOwnedData?: boolean;
 }) {
+  const renderThreeStar = (entry: ThreeStarAdvice) => (
+    <details key={entry.unitId} className="ai-advisor-page__three-star-hero">
+      <summary>
+        <span className="ai-advisor-page__three-star-heading">
+          <HeroIcon unitId={entry.unitId} rank={entry.rank} heroesData={heroesData} />
+          <strong className="ai-advisor-page__three-star-priority">
+            {entry.priority === 'complete' ? (entry.rank >= 3 ? 'DONE' : 'READY') :
+              entry.priority === 'unknown' ? 'POOL UNKNOWN' : `P${entry.priority}`}
+            {' · '}{entry.copies}/9 · {entry.cost}g
+          </strong>
+        </span>
+        <span className="adv-muted">
+          {entry.remaining === null ? 'Pool unknown' : `Pool ~${entry.remaining}`}
+          {entry.nextShopChance !== null && ` · Next roll ~${(entry.nextShopChance * 100).toFixed(1)}%`}
+          {entry.bestLevel !== null && ` · Best reachable Lv${entry.bestLevel}`}
+        </span>
+      </summary>
+      <p className="adv-muted">{entry.reasons.join(' ')}</p>
+      {entry.investment && <p className="adv-note">Remaining purchases: {entry.investment.purchaseGold}g · Approximate paid rolls: {entry.investment.rollGold ?? '?'}g · Next level: {entry.investment.levelGold ?? '?'}g.
+        {' '}Ability roles: {entry.investment.abilityRoles.join(', ') || 'No utility role identified'}. Ability damage is not simulated.</p>}
+    </details>
+  );
   return (
     <>
       <section className="ai-advisor-page__section">
-        {decision && <UnifiedDecision plan={decision} inCombat={inCombat} />}
+        {decision && <UnifiedDecision plan={decision} inCombat={inCombat} summaryShownAbove={summaryShownAbove} />}
         <details open={!decision} className="ai-advisor-page__advice-details">
         <summary>Current board vs selected build</summary>
         <h2 className="ai-advisor-page__section-title">Your current situation</h2>
@@ -82,7 +108,7 @@ export function OptimizerDecisionPanel({ decision, economy, currentEconomy, conf
         </>}
         </details>
         {moduleInputs && <details className="ai-advisor-page__advice-details">
-          <summary>Input consistency</summary>
+          <summary>Data check</summary>
           <ul className="ai-advisor-page__economy-reasons">
             {moduleInputs.map(({ name, status }) => <li key={name}>{name}: {status === 'same' ? 'same snapshot / build / data / config' : status}</li>)}
           </ul>
@@ -90,7 +116,7 @@ export function OptimizerDecisionPanel({ decision, economy, currentEconomy, conf
         </details>}
       </section>
       {decision && decision.bench.length > 0 && <details className="ai-advisor-page__section">
-        <summary>Bench · protected heroes &amp; sale candidates</summary>
+        <summary className="ai-advisor-page__section-title">Bench · protected heroes &amp; sale candidates</summary>
         <p className="adv-note">Do not sell all candidates automatically. Follow the main action and recheck after each change.</p>
         {decision.bench.map((entry) => <p className="adv-muted" key={entry.unit.entindex}>
           <strong>{entry.hero.name}: {entry.status}</strong> · {entry.reason}
@@ -101,29 +127,12 @@ export function OptimizerDecisionPanel({ decision, economy, currentEconomy, conf
         <summary className="ai-advisor-page__section-title">3★ Investment Priorities</summary>
         {threeStars.length === 0 ? <p className="adv-muted">{dataPaused ? 'Waiting for fresh game data.' : buildName && hasOwnedData ? 'No selected build heroes owned yet.' : 'Waiting for owned hero data.'}</p> : (
           <>
-            <p className="adv-note">P1: focus · P2: consider · P3: avoid 3★</p>
-            {threeStars.map((entry) => (
-              <details key={entry.unitId} className="ai-advisor-page__three-star-hero">
-                <summary>
-                  <span className="ai-advisor-page__three-star-heading">
-                    <HeroIcon unitId={entry.unitId} rank={entry.rank} heroesData={heroesData} />
-                    <strong className="ai-advisor-page__three-star-priority">
-                      {entry.priority === 'complete' ? (entry.rank >= 3 ? 'DONE' : 'READY') :
-                        entry.priority === 'unknown' ? 'POOL UNKNOWN' : `P${entry.priority}`}
-                      {' · '}{entry.copies}/9 · {entry.cost}g
-                    </strong>
-                  </span>
-                  <span className="adv-muted">
-                    {entry.remaining === null ? 'Pool unknown' : `Pool ~${entry.remaining}`}
-                    {entry.nextShopChance !== null && ` · Next roll ~${(entry.nextShopChance * 100).toFixed(1)}%`}
-                    {entry.bestLevel !== null && ` · Best reachable Lv${entry.bestLevel}`}
-                  </span>
-                </summary>
-                <p className="adv-muted">{entry.reasons.join(' ')}</p>
-                {entry.investment && <p className="adv-note">Remaining purchases: {entry.investment.purchaseGold}g · Approximate paid rolls: {entry.investment.rollGold ?? '?'}g · Next level: {entry.investment.levelGold ?? '?'}g.
-                  {' '}Ability roles: {entry.investment.abilityRoles.join(', ') || 'No utility role identified'}. Ability damage is not simulated.</p>}
-              </details>
-            ))}
+            <p className="adv-note">{threeStars.some((entry) => entry.priority !== 3) ? 'P1: focus · P2: consider · P3: avoid 3★' : 'No 3★ worth chasing right now.'}</p>
+            {threeStars.filter((entry) => entry.priority !== 3).map(renderThreeStar)}
+            {threeStars.some((entry) => entry.priority === 3) && <details className="ai-advisor-page__advice-details">
+              <summary>Not worth chasing ({threeStars.filter((entry) => entry.priority === 3).length})</summary>
+              {threeStars.filter((entry) => entry.priority === 3).map(renderThreeStar)}
+            </details>}
             <details className="ai-advisor-page__advice-details">
               <summary>About these estimates</summary>
               <p className="adv-note">Pool counts depend on visible player data. Next-roll odds exclude the current shop; a higher-level maximum is not a level-up recommendation. Role and stat estimates exclude abilities. Priorities are not saved build settings.</p>

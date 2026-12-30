@@ -387,7 +387,7 @@ export const BuildAdvisorPanel = ({ engine, onUseBuild }: { engine: AdvisorEngin
     return result;
   }, [engine.me]);
   const liveBoard = useMemo(() => (engine.me?.units ?? []).filter((unit) => unit.position.y >= 0).map((unit) => unit.unit_id), [engine.me]);
-  const discovered = useMemo(() => discoverBuilds(engine.liveCtx), [engine.liveCtx]);
+  const discovered = useMemo(() => mode === 'discovery' ? discoverBuilds(engine.liveCtx) : [], [engine.liveCtx, mode]);
 
   const ranked = useMemo(
     () => rankBuilds(mode === 'saved' ? engine.savedBuilds : discovered, engine.liveCtx, liveOwned, liveBoard)

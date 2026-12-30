@@ -186,8 +186,10 @@ function getHeroStat(hero: HeroData, stat: StatKey): number {
       const maxD = Array.isArray(hero.damageMax) ? (hero.damageMax[ri] ?? hero.damageMax[0] ?? 0) : 0;
       return (minD + maxD) / 2;
     }
-    case 'attackSpeed':
-      return hero.attackRate > 0 ? 1 / hero.attackRate : 0; // attacks per second
+    case 'attackSpeed': {
+      const rate = Array.isArray(hero.attackRate) ? (hero.attackRate[ri] ?? 0) : hero.attackRate;
+      return rate > 0 ? 1 / rate : 0; // attacks per second
+    }
     case 'attackRange':
       return hero.attackRange ?? 0;
   }

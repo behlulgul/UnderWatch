@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import heroData from '../public/underlords_heroes.json';
 import { OptimizerDecisionPanel } from '../src/features/ai-advisor/components/OptimizerDecisionPanel';
+import { DecisionHero } from '../src/features/ai-advisor/components/DecisionHero';
+import type { DecisionPlan } from '../src/features/ai-advisor/engine/decisionEngine';
+import type { PrivatePlayerState } from '../src/types';
 import type { ThreeStarAdvice } from '../src/features/ai-advisor/utils/threeStarAdvice';
 import type { HeroesData } from '../src/utils/heroHelpers';
 
@@ -11,6 +14,23 @@ const hero: ThreeStarAdvice = {
   priority: 2, reasons: ['Alliance contribution.', 'Low gold.'],
   nextShopChance: 0.073, bestLevel: 8,
 };
+
+test('the decision card marks exactly one shop slot to buy and goes quiet on stale data', () => {
+  const plan = {
+    metadata: { blockingWarnings: [] as string[] },
+    main: { type: 'BUY', title: 'Buy Tusk', unitId: 4, reasons: ['Completes 2★.'], goldCost: 1, risk: 'medium', next: 'Reassess.' },
+  } as unknown as DecisionPlan;
+  const offer = { unit_id: 4, gold_cost: 1 };
+  const card = (value: DecisionPlan) => renderToStaticMarkup(<DecisionHero plan={value} player={undefined}
+    privatePlayer={{ shop_units: [offer, offer, { unit_id: -1 }] } as unknown as PrivatePlayerState}
+    round={{ round_number: 3, round_phase: 'prep' }} heroesData={heroData as HeroesData} buildIds={new Set()} />);
+  const live = card(plan);
+  assert.equal((live.match(/adv-shop__slot--buy/g) ?? []).length, 1);
+  assert.match(live, /Sold/);
+  const stale = card({ ...plan, metadata: { blockingWarnings: ['Board data is old.'] } } as unknown as DecisionPlan);
+  assert.match(stale, /Advice paused[\s\S]*Board data is old\./);
+  assert.doesNotMatch(stale, /Buy Tusk|adv-shop/);
+});
 
 test('shows a concise summary while keeping hero explanations expandable', () => {
   const html = renderToStaticMarkup(<OptimizerDecisionPanel

@@ -98,11 +98,11 @@ test('optimizer scores stay consistent across teams, duplicates and scoring mode
   const owned = new Map(ids.slice(0, 10).map((id, i) => [id, i % 3 === 0 ? 3 : 1]));
   const ranks = new Map([...owned].map(([id, copies]) => [id, copies === 3 ? 2 : 1]));
   const teams = [
-    { ids: [32, 46, 11, 1, 9, 14, 6, 21, 13, 40], now: 23.922395830665252, end: 24.426100769676594 },
-    { ids: [4, 4, 26, -123], now: 4.018245123206738, end: 6.085498899428809 },
+    { ids: [32, 46, 11, 1, 9, 14, 6, 21, 13, 40], now: 23.668691948655137, end: 24.15731834552833 },
+    { ids: [4, 4, 26, -123], now: 3.973714460094805, end: 6.018932381748164 },
     { ids: [], now: 0, end: 0 },
-    { ids: [32], now: 2.514074371764339, end: 1.676049581176226 },
-    { ids: [49, 5, 2, 25, 15, 43, 41, 52, 39, 50], now: 18.889289739556197, end: 22.971424024429858 },
+    { ids: [32], now: 2.4794976215833087, end: 1.6529984143888725 },
+    { ids: [49, 5, 2, 25, 15, 43, 41, 52, 39, 50], now: 19.022646001348086, end: 23.54809797564612 },
   ];
   for (const isNowMode of [true, false]) {
     const score = createTeamScorer(data, pool, DEFAULT_PRIORITIES, owned, 4, 25, isNowMode, ranks);

@@ -74,7 +74,7 @@ test('real item assignment reaches the exhaustive optimum and leaves surplus ite
   let maximum = 0;
   for (let a = -1; a < items.length; a++) for (let b = -1; b < items.length; b++) {
     if (a >= 0 && a === b) continue;
-    const scores = [a, b].map((index, holder) => index < 0 ? null : scoreItemOnHero(items[index], heroes[holder], ctx));
+    const scores = [a, b].map((index, holder) => index < 0 ? null : scoreItemOnHero(items[index]!, heroes[holder]!, ctx));
     if (scores.some((score) => score && !score.legal)) continue;
     maximum = Math.max(maximum, scores.reduce((sum, score) => sum + (score?.total ?? 0), 0));
   }
@@ -122,7 +122,7 @@ test('acquisition accounts for visible offers, depletion, unavailable tiers and 
   assert.equal(estimateAcquisition(4, 2, 5, ctx.privatePlayer!, depleted, data), null);
   const tier5 = [...profiles.values()].find((hero) => hero.tier === 5)!;
   assert.equal(estimateAcquisition(tier5.id, 1, 4, ctx.privatePlayer!, ctx.poolCounts, data), null);
-  assert.equal(planAcquisition(build(4, 1), { ...ctx, level: 8 }, data)[0].needed, 0);
+  assert.equal(planAcquisition(build(4, 1), { ...ctx, level: 8 }, data)[0]!.needed, 0);
 });
 
 test('bench management protects pins, build copies and near upgrades without inventing sale prices', () => {
@@ -134,8 +134,8 @@ test('bench management protects pins, build copies and near upgrades without inv
   const surplus = context({ level: 8, units: [unit(1, 1, 3), ...Array.from({ length: 3 }, (_, i) => unit(4, i + 2, 1, -1))] });
   const entries = manageBench(surplus.player!, build(4, 1), profiles);
   assert.equal(entries.filter((entry) => entry.status === 'sell').length, 1);
-  delete surplus.player!.units[1].gold_value;
-  assert.equal(manageBench(surplus.player!, null, profiles)[0].gold, null);
+  delete surplus.player!.units[1]!.gold_value;
+  assert.equal(manageBench(surplus.player!, null, profiles)[0]!.gold, null);
 });
 
 test('unified decisions wait on stale data, deploy before XP, and buy confirmed upgrades before paid rolls', () => {
@@ -160,6 +160,12 @@ test('selected build buys its own target, but immediate current upgrades and dan
   assert.equal(decide(ctx, selected).main.unitId, 4);
   const urgent = context({ health: 20, gold: 6, units: [unit(4, 1), unit(4, 2, 1, -1)] }, {}, selected);
   assert.equal(decide(urgent, selected).main.source, 'current');
+});
+
+test('an offer that completes an upgrade beats an earlier shop slot', () => {
+  const ctx = context({ board_unit_limit: 2, units: [unit(4, 1), unit(4, 2, 1, -1), unit(81, 3)] },
+    { shop_units: [{ unit_id: 81, gold_cost: 2 }, { unit_id: 4, gold_cost: 1, will_combine_two_stars: true }] });
+  assert.equal(decide(ctx).main.unitId, 4);
 });
 
 test('a roll keeps the hit purchase cost as well as reserve; comparisons contain only affordable rolls', () => {
@@ -219,7 +225,7 @@ test('journal removes player identity, bounds records, detects corruption and re
   const decoded = decodeJournal(raw);
   assert.equal(decoded.length, 1);
   const today = context({ health: 10, gold: 0, level: 10, units: [unit(81, 100, 3)] });
-  assert.equal(replayDecision(decoded[0], today, data, [], new Map()).status, 'same');
+  assert.equal(replayDecision(decoded[0]!, today, data, [], new Map()).status, 'same');
   assert.equal(replayDecision({ ...entry, metadata: { ...entry.metadata, gameDataVersion: 'old' } }, today, data, [], new Map()).status, 'not-comparable');
   assert.throws(() => decodeJournal('{broken'));
   assert.throws(() => decodeJournal(JSON.stringify({ version: 1, records: [{ ...entry, players: [] }] })));
@@ -227,7 +233,7 @@ test('journal removes player identity, bounds records, detects corruption and re
   assert.equal(appendDecision(records, entry), records);
   for (let i = 0; i < JOURNAL_LIMIT + 10; i++) records = appendDecision(records, { ...entry, id: `${i}`, inputKey: `${i}` });
   assert.equal(records.length, JOURNAL_LIMIT);
-  const after = { ...entry, players: [{ ...entry.players[0], level: 6, units: [unit(4, 1, 2)] }],
+  const after = { ...entry, players: [{ ...entry.players[0]!, level: 6, units: [unit(4, 1, 2)] }],
     privatePlayer: { ...entry.privatePlayer, shop_generation_id: 2 } };
   assert.match(observedChanges(entry, after).join(' '), /Level 5 → 6.*1★ → 2★.*manual roll not confirmed/);
 });

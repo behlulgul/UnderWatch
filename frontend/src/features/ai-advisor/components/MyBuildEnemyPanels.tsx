@@ -65,7 +65,7 @@ export const MyBuildPanel = ({ engine }: { engine: AdvisorEngine }) => {
           </Card>
 
           <div className="adv-grid2">
-            <Card title="Short term - this round">
+            <Card title="Board improvements (after the main action)">
               {result.nextSteps.length ? (
                 <ol className="adv-steps">
                   {result.nextSteps.map((s) => (
@@ -189,75 +189,86 @@ export const EnemyPanel = ({ engine }: { engine: AdvisorEngine }) => {
   if (!engine.inMatch) return <Empty>Enemy analysis needs a live match - opponents' boards come from the game.</Empty>;
   if (!reports.length) return <Empty>No opponent boards yet. They appear once the round's boards are known.</Empty>;
 
+  const details = (r: (typeof reports)[number]) => (
+    <>
+      <p className="adv-note">
+        Data: {r.dataStatus}. {r.matchedBuild ?? 'No saved build match confirmed.'}
+      </p>
+      {r.contested.length > 0 && <p className="adv-note">Contested: {r.contested.map((hero) => `${hero.name} (${hero.copies} copies)`).join(', ')}</p>}
+      {r.observedItems.length > 0 && <p className="adv-note">Observed items: {r.observedItems.map((item) => item.name).join(', ')}</p>}
+      <div className="adv-grid3">
+        <div>
+          <h4 className="adv-sub">Core heroes</h4>
+          <div className="adv-heroes">
+            {r.coreHeroes.map((u) => (
+              <HeroIcon key={u.profile.id} unitId={u.profile.id} heroesData={heroesData} rank={u.rank} />
+            ))}
+          </div>
+          <h4 className="adv-sub">Active alliances</h4>
+          <div className="adv-muted">
+            {r.enemy.analysis.activeAlliances.map((a) => `${a.name} ${a.level}`).join(', ') || 'None'}
+          </div>
+        </div>
+        <div>
+          <h4 className="adv-sub">Main threats</h4>
+          <Reasons items={r.enemy.analysis.threats.map((t) => t.threat)} max={5} />
+          {!r.enemy.analysis.threats.length && <Empty>No major threat detected.</Empty>}
+          <h4 className="adv-sub">Weaknesses</h4>
+          <Reasons items={r.enemy.analysis.weaknesses} max={4} />
+          {!r.enemy.analysis.weaknesses.length && <Empty>No obvious weakness.</Empty>}
+        </div>
+        <div>
+          <h4 className="adv-sub">Counter heroes</h4>
+          {r.counters.length ? (
+            <ul className="adv-list">
+              {r.counters.map((c, i) => (
+                <li key={c.hero.id}>
+                  <HeroIcon unitId={c.hero.id} heroesData={heroesData} /> <ScorePill value={c.total} />{' '}
+                  <span className="adv-muted">{c.match.confidence} confidence</span>
+                  {/* Counters often share a reason; say it once. */}
+                  {c.match.reasons[0] !== r.counters[i - 1]?.match.reasons[0] && <Reasons items={c.match.reasons} max={1} />}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty>No specific counter needed.</Empty>
+          )}
+          {r.items.length > 0 && (
+            <>
+              <h4 className="adv-sub">Item adjustments</h4>
+              <div className="adv-muted">{r.items.map((i) => i.name).join(', ')}</div>
+            </>
+          )}
+          {r.positioning.length > 0 && (
+            <>
+              <h4 className="adv-sub">Positioning</h4>
+              <Reasons items={r.positioning} />
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div className="adv-stack">
-      {reports.map((r, index) => (
+      {reports.map((r, index) => index === 0 ? (
         <Card
           key={r.enemy.name}
           title={
             <>
-              {r.enemy.name} <span className="adv-muted">· {r.enemy.health} HP</span>
+              {r.enemy.name} <span className="adv-muted">· {r.enemy.health} HP{r.danger !== null && ' · hardest opponent for your board'}</span>
             </>
           }
           aside={<span className="adv-muted">Damage: {r.mainDamage}</span>}
         >
-          <p className="adv-note">
-            {index === 0 && r.danger !== null ? 'Highest visible threat coverage gap (heuristic). ' : ''}
-            Data: {r.dataStatus}. {r.matchedBuild ?? 'No saved build match confirmed.'}
-          </p>
-          {r.contested.length > 0 && <p className="adv-note">Contested: {r.contested.map((hero) => `${hero.name} (${hero.copies} copies)`).join(', ')}</p>}
-          {r.observedItems.length > 0 && <p className="adv-note">Observed items: {r.observedItems.map((item) => item.name).join(', ')}</p>}
-          <div className="adv-grid3">
-            <div>
-              <h4 className="adv-sub">Core heroes</h4>
-              <div className="adv-heroes">
-                {r.coreHeroes.map((u) => (
-                  <HeroIcon key={u.profile.id} unitId={u.profile.id} heroesData={heroesData} rank={u.rank} />
-                ))}
-              </div>
-              <h4 className="adv-sub">Active alliances</h4>
-              <div className="adv-muted">
-                {r.enemy.analysis.activeAlliances.map((a) => `${a.name} ${a.level}`).join(', ') || 'None'}
-              </div>
-            </div>
-            <div>
-              <h4 className="adv-sub">Main threats</h4>
-              <Reasons items={r.enemy.analysis.threats.map((t) => t.threat)} max={5} />
-              {!r.enemy.analysis.threats.length && <Empty>No major threat detected.</Empty>}
-              <h4 className="adv-sub">Weaknesses</h4>
-              <Reasons items={r.enemy.analysis.weaknesses} max={4} />
-              {!r.enemy.analysis.weaknesses.length && <Empty>No obvious weakness.</Empty>}
-            </div>
-            <div>
-              <h4 className="adv-sub">Counter heroes</h4>
-              {r.counters.length ? (
-                <ul className="adv-list">
-                  {r.counters.map((c) => (
-                    <li key={c.hero.id}>
-                      <HeroIcon unitId={c.hero.id} heroesData={heroesData} /> <ScorePill value={c.total} />{' '}
-                      <span className="adv-muted">{c.match.confidence} confidence</span>
-                      <Reasons items={c.match.reasons} max={2} />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Empty>No specific counter needed.</Empty>
-              )}
-              {r.items.length > 0 && (
-                <>
-                  <h4 className="adv-sub">Item adjustments</h4>
-                  <div className="adv-muted">{r.items.map((i) => i.name).join(', ')}</div>
-                </>
-              )}
-              {r.positioning.length > 0 && (
-                <>
-                  <h4 className="adv-sub">Positioning</h4>
-                  <Reasons items={r.positioning} />
-                </>
-              )}
-            </div>
-          </div>
+          {details(r)}
         </Card>
+      ) : (
+        <details key={r.enemy.name} className="adv-card adv-more">
+          <summary><strong>{r.enemy.name}</strong> <span className="adv-muted">· {r.enemy.health} HP · Damage: {r.mainDamage}</span></summary>
+          {details(r)}
+        </details>
       ))}
       <EstimateNote />
     </div>

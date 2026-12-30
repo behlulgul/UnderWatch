@@ -7,7 +7,7 @@ Bu belge mevcut kodun çalışma mantığını özetler ve ilerideki geliştirme
 - **AI Advisor**, bütün danışman sekmelerini kapsayan ekranın adıdır.
 - **Team Optimizer**, mevcut oyunda kullanılabilecek takımları arar; seçili build varsa hedef kadroyu ona bağlar.
 - **Build Advisor**, kayıtlı build'leri karşılaştırır; **Live discovery** ile canlı duruma uygun yeni, doğrulanmamış kompozisyon adayları da üretir.
-- Sağdaki **Recommended action**, tek harcama önceliğini, maliyeti ve sonrasında yapılacak kontrolü gösterir. Mevcut tahta ve seçili build ayrı değerlendirilir; gerekçeleri kapalı detaylarda kalır.
+- Üstteki **Recommended action** kartı, tek harcama önceliğini, maliyeti, can/altın/XP/seri durumunu, sonrasında yapılacak kontrolü ve oyundaki sırayla shop'u gösterir (alınacak kart vurgulu). Mevcut tahta ve seçili build ayrı değerlendirilir; gerekçeleri sağ paneldeki kapalı detaylarda kalır.
 - Sistem kendi kendine öğrenen bir model veya savaş simülatörü değildir. Kurallar, oyun verileri ve yaklaşık puanlamalar kullanır.
 - **Copy coach prompt**, motor sonuçlarını harici bir dil modeline sorabilmek için panoya metin kopyalar. Bu işlem otomatik bir model çağrısı yapmaz.
 - Puanlar kazanma olasılığı değildir. Farklı panellerdeki puanlar da aynı ölçeği veya amacı temsil etmez.
@@ -110,7 +110,7 @@ Build seçildiğinde son oyun kadrosu rastgele başka bir kompozisyonla değişt
 ### Arama ve skor
 
 - Önce açgözlü bir başlangıç takımı oluşturulur.
-- Web Worker içinde **simulated annealing** ile kahraman değişimleri denenir.
+- Web Worker içinde **simulated annealing** ile kahraman değişimleri denenir. Rastgelelik arama girdilerinden tohumlanır; aynı girdiler soğuk başlangıçta aynı takımı verir.
 - Bazı kötü ara hamleler kabul edilerek yerel optimumdan çıkılmaya çalışılır.
 - Arama soğuma / yakınsama koşullarında veya en fazla 60.000 iterasyonda durur.
 - Bu yöntem küresel optimum garantisi vermez.

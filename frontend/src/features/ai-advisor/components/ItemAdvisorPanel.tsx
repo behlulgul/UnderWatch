@@ -273,6 +273,8 @@ export const ItemAdvisorPanel = ({ engine, targetBuild }: { engine: AdvisorEngin
               </>
             )}
 
+            <details className="adv-more">
+            <summary>Full comparison: ranking, holders, reasons, build and enemy fit</summary>
             <h4 className="adv-sub">2. Ranking of all available items</h4>
             <table className="adv-table">
               <tbody>
@@ -410,6 +412,7 @@ export const ItemAdvisorPanel = ({ engine, targetBuild }: { engine: AdvisorEngin
                 })}
               </tbody>
             </table>
+            </details>
 
             {pick.notes.length > 0 && (
               <details className="adv-gaps" open>

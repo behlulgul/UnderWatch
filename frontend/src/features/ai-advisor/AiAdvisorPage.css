@@ -3,8 +3,8 @@
 .ai-advisor-page__container {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg, 1.5rem);
-  padding: var(--space-lg, 1.5rem);
+  gap: var(--space-md, 1rem);
+  padding: var(--space-md, 1rem) 0;
   min-height: 100%;
 }
 
@@ -42,14 +42,54 @@
 .ai-advisor-page__title-icon { font-size: 1.8rem; }
 .ai-advisor-page__title-score { font-size: 0.85rem; color: var(--text-secondary, #aaa); margin-left: auto; }
 .ai-advisor-page__title-score strong { color: #4ec04e; font-size: 1.1rem; }
-.ai-advisor-page__iterations { font-size: 0.7rem; color: var(--text-tertiary, #666); margin-left: 0.5rem; font-style: italic; }
 
-/* 3-Column Layout */
+/* Layout: full-width decision, collapsed search tuning, then details beside the reasoning. */
 .ai-advisor-page__content {
   display: grid;
-  grid-template-columns: 240px 1fr 280px;
-  gap: var(--space-lg, 1.5rem);
-  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__content > .adv-decision,
+.ai-advisor-page__tune {
+  grid-column: 1 / -1;
+}
+
+.ai-advisor-page__tune {
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.ai-advisor-page__tune > summary {
+  cursor: pointer;
+  color: var(--text-secondary, #aaa);
+  font-weight: 600;
+}
+
+.ai-advisor-page__tune > summary svg {
+  vertical-align: -2px;
+}
+
+.ai-advisor-page__tune-count {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 11px;
+}
+
+.ai-advisor-page__tune[open] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-md, 1rem);
+}
+
+.ai-advisor-page__tune[open] > summary {
+  grid-column: 1 / -1;
 }
 
 .ai-advisor-page__panel {
@@ -57,8 +97,6 @@
   border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
   border-radius: 12px;
   padding: var(--space-md, 1rem);
-  overflow-y: auto;
-  max-height: calc(100vh - 140px);
   display: flex;
   flex-direction: column;
   gap: var(--space-md, 1rem);
@@ -98,6 +136,15 @@
     color: var(--text-muted);
     font-size: 0.7rem;
   }
+}
+
+.ai-advisor-page__long-term > summary,
+.ai-advisor-page__roll-level > summary {
+  cursor: pointer;
+}
+
+.ai-advisor-page__long-term[open] > summary {
+  margin-bottom: 8px;
 }
 
 .ai-advisor-page__section {
@@ -593,8 +640,5 @@
 
 /* Responsive */
 @media (max-width: 1100px) {
-  .ai-advisor-page__content { grid-template-columns: 1fr; }
-  .ai-advisor-page__panel { max-height: none; }
-  /* Show the recommendation before the inputs on narrow screens. */
-  .ai-advisor-page__panel--right { order: -1; }
+  .ai-advisor-page__content { grid-template-columns: minmax(0, 1fr); }
 }

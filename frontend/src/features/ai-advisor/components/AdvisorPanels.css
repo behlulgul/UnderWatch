@@ -27,9 +27,29 @@
   background: var(--surface-2);
 }
 
+@media (max-width: 768px) {
+  .adv-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .adv-tabs__tab {
+    flex-shrink: 0;
+  }
+}
+
 .adv-tabs__tab.is-active {
   color: #1a1206;
   background: var(--brand);
+}
+
+.adv-more > summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.adv-more[open] > summary {
+  margin-bottom: 8px;
 }
 
 .adv-weights-btn {
@@ -722,7 +742,7 @@
 }
 
 .adv-optimizer-formation .adv-board {
-  max-width: 360px;
+  max-width: 480px;
 }
 
 .adv-optimizer-formation .adv-board__cell {
@@ -735,7 +755,7 @@
 }
 
 .adv-optimizer-formation .adv-board__cell .adv-hero__img {
-  width: min(22px, 100%);
+  width: min(40px, 100%);
   height: auto;
   aspect-ratio: 1;
 }

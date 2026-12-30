@@ -123,9 +123,13 @@ export function recommendEconomy(
   if (!Array.isArray(privatePlayer.shop_units)) limitations.push('Shop contents are unavailable; check the current shop before rerolling.');
   const benchFull = player.units.filter((unit) => unit.position?.y < 0).length >= 8;
   const targetsInShop = shop.filter((unit) => targetIds.has(unit.unit_id) && needed.includes(unit.unit_id));
-  const offeredTarget = targetsInShop.find((unit) =>
+  // Shop order says nothing about value: take the offer that completes an upgrade now, if there is one.
+  const mergeValue = (unit: (typeof shop)[number]) => unit.will_combine_three_stars ? 3 : unit.will_combine_two_stars ? 2
+    : (copies.get(unit.unit_id) ?? 0) % 3 === 2 ? 1 : 0;
+  const offeredTarget = targetsInShop.filter((unit) =>
     (!benchFull || unit.will_combine_two_stars || unit.will_combine_three_stars) &&
-    isNumber(unit.gold_cost) && unit.gold_cost >= 0 && unit.gold_cost <= player.gold);
+    isNumber(unit.gold_cost) && unit.gold_cost >= 0 && unit.gold_cost <= player.gold)
+    .sort((a, b) => mergeValue(b) - mergeValue(a))[0];
   if (offeredTarget) {
     reasons.push(build ? `Buy ${targetNames([offeredTarget.unit_id])} for ${build.name} before rerolling.` :
       'An affordable target hero is in the current shop; consider buying it before rerolling.');

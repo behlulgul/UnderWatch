@@ -16,7 +16,7 @@ export interface HeroData {
   // Combat stats
   attackAnimationPoint: number;
   attackRange: number;
-  attackRate: number;
+  attackRate: number | number[];
   movespeed: number;
   maxmana: number;
   
@@ -32,7 +32,7 @@ export interface HeroData {
   
   // Visual and audio
   model: string;
-  model_scale: number;
+  model_scale: number | number[];
   soundSet: string;
   healthBarOffset: number;
   
@@ -43,7 +43,7 @@ export interface HeroData {
   assassin_modifier?: string | null;
   aiAura?: boolean;
   aiPassiveAbility?: boolean;
-  prevent_mana_items?: number;
+  prevent_mana_items?: number | number[];
   precache?: string[];
   content_enable_group?: string | null;
 }
