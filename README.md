@@ -27,12 +27,14 @@ AI Advisor uses your current team, saved builds, and visible game data to sugges
 To use the packaged app on Windows:
 
 1. Close Dota Underlords completely if it is running.
-2. Run `release\UnderWatch.exe`. If the file is missing, follow [Build the EXE](#build-the-exe).
+2. Download `UnderWatch-Setup.exe` from the [latest GitHub release](https://github.com/behlulgul/UnderWatch/releases/latest), run it, and launch UnderWatch from the Start menu. Windows may show a SmartScreen warning because the installer is not code-signed.
 3. If UnderWatch finds the game folder, it installs the integration file and opens [localhost:3000](http://localhost:3000) in your browser. Open the address yourself if the browser does not open.
 4. **Start Dota Underlords and begin a new match.** The game connection indicator in the sidebar updates when data arrives.
 5. Keep the UnderWatch console window open while playing. Close it to stop the app.
 
 Restart the game if the integration file was installed or updated while it was already running. If the game folder is not found automatically, follow the setup instructions on the Dashboard.
+
+The Windows app checks GitHub for updates at startup. When a new release is available, a Windows confirmation asks before downloading and launching its installer. Follow the installer prompts and close UnderWatch if requested. Check **Settings → About** for the current version and update status, or visit the releases page to install manually. An internet connection is required. Match history and builds in `%LOCALAPPDATA%\UnderWatch` are preserved when upgrading or uninstalling.
 
 ## Game connection and troubleshooting
 
@@ -232,6 +234,8 @@ powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
 ```
 
 The script prepares dependencies, builds the frontend, and produces `release\UnderWatch.exe`. Rebuild the EXE to include source changes.
+
+To publish a Windows installer, update `backend/version.py`, commit the change, and push a matching `vMAJOR.MINOR.PATCH` tag. The GitHub Actions release workflow builds the executable and Inno Setup installer, then publishes `UnderWatch-Setup.exe` and its SHA-256 checksum. Automatic updates use GitHub's published installer digest to detect corrupted downloads; this is not a code signature.
 
 ## Screenshots
 

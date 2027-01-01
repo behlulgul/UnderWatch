@@ -224,6 +224,14 @@ def process_public_player_state(gsi_public_player_state, timestamp):
         if not is_new_game_player:
             log_verbose(f"[BUFFER] Player {account_id} is NOT a fresh game player (health={gsi_public_player_state.get('health')}, lvl={gsi_public_player_state.get('level')}, w={gsi_public_player_state.get('wins')}, l={gsi_public_player_state.get('losses')}) - buffering anyway (mid-game join)")
         
+        # A lobby has one player per slot; a newer player in a slot replaces a leftover one.
+        slot = gsi_public_player_state.get('player_slot')
+        if slot is not None:
+            match_state.public_player_buffer = [
+                entry for entry in match_state.public_player_buffer
+                if entry[2] == account_id or entry[0].get('player_slot') != slot
+            ]
+
         # Check current unique players before adding
         unique_players_before = set(acc_id for _, _, acc_id in match_state.public_player_buffer)
         is_new_player = account_id not in unique_players_before
@@ -395,16 +403,16 @@ def process_gsi_data(gsi_payload):
         
         any_updates = False
         
-        # Process all private player states
-        for gsi_private_player_state, state_timestamp in gsi_private_player_states:
-            if process_private_player_state(gsi_private_player_state, state_timestamp):
-                any_updates = True
-        
-        # Process all public player states
+        # Public states first: they detect a new game, so this payload's shop state is applied
+        # to the new match instead of being lost with the old one.
         for gsi_public_player_state, state_timestamp in gsi_public_player_states:
             if process_public_player_state(gsi_public_player_state, state_timestamp):
                 any_updates = True
         
+        for gsi_private_player_state, state_timestamp in gsi_private_player_states:
+            if process_private_player_state(gsi_private_player_state, state_timestamp):
+                any_updates = True
+
         # Emit WebSocket update if there were updates
         if any_updates and match_state.match_id:
             emit_realtime_update()

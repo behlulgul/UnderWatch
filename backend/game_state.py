@@ -424,7 +424,7 @@ def emit_realtime_update(to: Optional[str] = None):
             'player_count': len(match_state.latest_processed_public_player_states)
         },
         'public_player_states': list(match_state.latest_processed_public_player_states.values()),
-        'private_player_state': match_state.latest_processed_private_player_state,  # Private data for client owner
+        'private_player_state': match_state.latest_processed_private_player_state or None,  # Private data for client owner
         'private_player_account_id': match_state.private_player_account_id,  # Resolved by player_slot matching
         'current_round': {
             'round_number': match_state.round_number,
@@ -558,24 +558,9 @@ def abandon_match(match_id: str, timestamp: datetime, reason: str = "Manual"):
     # Queue database update: set match end time
     db_write_queue.put(('update_match_end', match_id, timestamp))
     
-    # Pre-seed buffer: carry over all known players from the abandoned match
-    # so the new match can be detected immediately (GSI doesn't send all 8
-    # players in every single payload — some arrive every 2-3 payloads).
-    pre_seed_buffer = []
-    for account_id, state in match_state.latest_processed_public_player_states.items():
-        # Sequence -1 so any real state from the new game replaces these old-match placeholders
-        # (the new game's sequence numbers restart low and would otherwise lose to the old ones).
-        pre_seed_buffer.append(({**state, 'sequence_number': -1}, timestamp, account_id))
-    
-    pre_seed_count = len(pre_seed_buffer)
-    
-    # Reset match state to allow new game detection
+    # Reset so the next match is detected only from live data. Carrying the old players over
+    # would mix the previous lobby into the new game.
     match_state.reset()
-    
-    # Inject pre-seeded players into the fresh buffer
-    if pre_seed_buffer:
-        match_state.public_player_buffer = pre_seed_buffer
-        print(f"[MATCH ABANDONED] Pre-seeded buffer with {pre_seed_count} players from abandoned match")
 
     # Clear change detector buffer and previous states for abandoned match
     change_detector.clear_match(match_id)

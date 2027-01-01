@@ -2,11 +2,55 @@ import { SettingsSection } from '../../SettingsSection/SettingsSection';
 import { SettingsGroup } from '../../SettingsGroup/SettingsGroup';
 import { BookOpen, Bug, ExternalLink, FolderGit2 } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/BrandLogo/BrandLogo';
+import { useEffect, useState } from 'react';
 
 const REPO_URL = 'https://github.com/behlulgul/UnderWatch';
-const APP_VERSION = '1.0.0';
+
+type UpdateStatus = {
+  state: 'checking' | 'unavailable' | 'current' | 'available' | 'declined' | 'downloading' | 'installer_started' | 'error';
+  current_version: string;
+  latest_version?: string;
+  message?: string;
+};
 
 export const AboutSettings = () => {
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  const [updateError, setUpdateError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      try {
+        const response = await fetch('/api/update');
+        if (!response.ok) throw new Error('Update status unavailable');
+        const status: UpdateStatus = await response.json();
+        if (active) {
+          setUpdate(status);
+          setUpdateError(false);
+        }
+      } catch {
+        if (active) setUpdateError(true);
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const updateMessage = updateError ? 'Could not load update status.' : ({
+    checking: 'Checking for updates...',
+    unavailable: 'Automatic updates are available in the packaged Windows app.',
+    current: 'You are up to date.',
+    available: `Version ${update?.latest_version} is available. Use the update confirmation in the UnderWatch window to install it.`,
+    declined: `Version ${update?.latest_version} is available. Restart UnderWatch to see the update confirmation again.`,
+    downloading: `Downloading ${update?.latest_version}...`,
+    installer_started: 'The installer has started. Follow its instructions to finish updating.',
+    error: `Update check failed: ${update?.message ?? 'Unknown error'}`,
+  }[update?.state ?? 'checking']);
+
   return (
     <div className="settings-category">
       <div className="settings-category__header">
@@ -44,7 +88,11 @@ export const AboutSettings = () => {
                 fontSize: '16px',
                 margin: 0
               }}>
-                Version {APP_VERSION}
+                Version {update?.current_version ?? '...'}
+              </p>
+              <p role="status" style={{ color: 'var(--text-secondary, #b9bbbe)', fontSize: '14px' }}>
+                {updateMessage}{' '}
+                <a href={`${REPO_URL}/releases/latest`} target="_blank" rel="noopener noreferrer">Releases</a>
               </p>
             </div>
 

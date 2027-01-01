@@ -12,6 +12,7 @@ from .gsi_handler import gsi_queue
 from .config import app, socketio, PRODUCTION, FRONTEND_BUILD_DIR, GSI_HOST, GSI_PORT
 from .change_detector import change_detector
 from .gsi_setup import get_setup_status, install_gsi_config
+from .updater import get_update_status
 
 
 # Serve React App (Production mode)
@@ -38,6 +39,11 @@ if PRODUCTION and FRONTEND_BUILD_DIR and os.path.exists(FRONTEND_BUILD_DIR):
             elif request.path.startswith('/icons/'):
                 response.headers['Cache-Control'] = 'public, max-age=86400'
         return response
+
+
+@app.route('/api/update')
+def update_status():
+    return jsonify(get_update_status())
 
 
 @app.route('/api/setup/status')

@@ -109,6 +109,9 @@ def main() -> int:
     print(f'[Setup] {ensure_gsi_config()}')
     print(f'[Data]  Matches are saved in {data_dir()}')
 
+    from backend.updater import start_update_check
+    start_update_check()
+
     from backend.app import run
     from backend.config import DEBUG
     if not DEBUG:
